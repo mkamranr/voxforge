@@ -1,0 +1,60 @@
+.wrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.select {
+  appearance: none;
+  padding-inline-start: var(--space-4);
+  /* Room for the chevron, which sits at the inline end in both directions. */
+  padding-inline-end: var(--space-8);
+  block-size: var(--control-height-md);
+  color: var(--text-primary);
+  background-color: var(--control-bg);
+  border: var(--border-width) solid var(--control-border);
+  border-radius: var(--radius-2);
+  font-size: var(--text-md);
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-standard);
+}
+
+.select:hover:not(:disabled) {
+  border-color: var(--control-border-hover);
+}
+
+.select:disabled {
+  color: var(--text-disabled);
+  background-color: var(--surface-inset);
+  cursor: not-allowed;
+}
+
+.select[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.chevron {
+  position: absolute;
+  inset-inline-end: var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  pointer-events: none;
+}
+
+.sm {
+  block-size: var(--control-height-sm);
+  font-size: var(--text-sm);
+}
+
+.lg {
+  block-size: var(--control-height-lg);
+  font-size: var(--text-lg);
+}
+
+.md {
+  block-size: var(--control-height-md);
+}
+
+.block {
+  inline-size: 100%;
+}

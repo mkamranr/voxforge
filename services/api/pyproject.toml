@@ -1,0 +1,27 @@
+[project]
+name = "voxforge-api"
+version = "0.1.0"
+description = "VoxForge HTTP API (FastAPI)."
+readme = "README.md"
+license = { text = "AGPL-3.0-or-later" }
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "anyio>=4",
+    "fastapi>=0.115",
+    "python-multipart>=0.0.9",
+    "uvicorn[standard]>=0.30",
+    "voxforge-core",
+]
+
+[project.scripts]
+voxforge-api = "voxforge_api.__main__:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/voxforge_api"]
+
+[tool.uv.sources]
+voxforge-core = { workspace = true }

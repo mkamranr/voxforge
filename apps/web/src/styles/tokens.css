@@ -1,0 +1,146 @@
+/*
+ * Primitive tokens: raw scales, no meaning attached.
+ *
+ * Nothing outside src/styles/themes.css should reference these. Components use
+ * the semantic layer, so that changing a theme is a mapping change rather than
+ * a search-and-replace. A component reaching for --blue-500 instead of
+ * --accent has bypassed theming, and that is visible in a diff.
+ *
+ * See docs/decisions/ADR-006-css-modules-and-tokens.md.
+ */
+
+:root {
+  /* --- Neutral ramp ------------------------------------------------------
+     Cool-tinted. Reads as equipment rather than paper, which is the point of
+     the dark-first, pro-audio direction. */
+  --neutral-0: #ffffff;
+  --neutral-25: #f7f8fa;
+  --neutral-50: #eceef2;
+  --neutral-100: #dcdfe6;
+  --neutral-200: #c2c7d2;
+  --neutral-300: #a3aab8;
+  --neutral-400: #848d9e;
+  --neutral-500: #68717f;
+  --neutral-600: #4d5563;
+  --neutral-700: #39404c;
+  --neutral-800: #282e38;
+  --neutral-850: #1e232b;
+  --neutral-900: #161a21;
+  --neutral-950: #0e1116;
+  --neutral-1000: #07090c;
+
+  /* --- Accent ------------------------------------------------------------ */
+  --blue-100: #d6e9ff;
+  --blue-400: #5aabff;
+  --blue-500: #2f8fff;
+  --blue-600: #1a72e0;
+  --blue-700: #1259b3;
+  --blue-950: #0d2440;
+
+  /* --- Status ------------------------------------------------------------ */
+  --red-100: #ffe0e0;
+  --red-400: #ff6b6b;
+  --red-500: #f04444;
+  --red-600: #d32f2f;
+  --red-700: #a52020;
+  --red-950: #3d1114;
+
+  --green-100: #d6f5e2;
+  --green-400: #4cc97e;
+  --green-500: #2fa862;
+  --green-600: #21874c;
+  --green-700: #166638;
+  --green-950: #0c2b1a;
+
+  --amber-100: #fff0d1;
+  --amber-400: #ffb547;
+  --amber-500: #e89923;
+  --amber-600: #b8760d;
+  --amber-700: #8a5808;
+  --amber-950: #3a2708;
+
+  /* --- Spacing -----------------------------------------------------------
+     Dense. A 2px step exists because timeline and table rows need it; most
+     layout should still reach for --space-4 and up. */
+  --space-0: 0;
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 6px;
+  --space-4: 8px;
+  --space-5: 12px;
+  --space-6: 16px;
+  --space-7: 20px;
+  --space-8: 24px;
+  --space-9: 32px;
+  --space-10: 40px;
+  --space-11: 48px;
+  --space-12: 64px;
+
+  /* --- Typography --------------------------------------------------------
+     13px base, matching the desktop audio and code-editor convention. Noto
+     Sans Arabic and Geeza Pro are in the stack so Arabic has a real face
+     rather than falling back to something with no Arabic coverage. */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+    "Noto Sans Arabic", "Geeza Pro", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+    "Liberation Mono", monospace;
+
+  --text-2xs: 10px;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-md: 13px;
+  --text-lg: 15px;
+  --text-xl: 18px;
+  --text-2xl: 24px;
+  --text-3xl: 32px;
+
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+
+  --leading-tight: 1.25;
+  --leading-normal: 1.5;
+  --leading-relaxed: 1.7;
+
+  /* --- Shape ------------------------------------------------------------- */
+  --radius-0: 0;
+  --radius-1: 2px;
+  --radius-2: 4px;
+  --radius-3: 6px;
+  --radius-4: 10px;
+  --radius-full: 9999px;
+
+  --border-width: 1px;
+  --border-width-thick: 2px;
+
+  /* --- Motion ------------------------------------------------------------
+     Overridden wholesale under prefers-reduced-motion in global.css, so
+     honouring it is a token concern rather than something each component has
+     to remember. */
+  --dur-instant: 60ms;
+  --dur-fast: 120ms;
+  --dur-normal: 200ms;
+  --dur-slow: 320ms;
+
+  --ease-standard: cubic-bezier(0.2, 0, 0.2, 1);
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+
+  /* --- Layering ----------------------------------------------------------- */
+  --z-base: 0;
+  --z-sticky: 100;
+  --z-overlay: 200;
+  --z-dialog: 300;
+  --z-tooltip: 400;
+  --z-toast: 500;
+
+  /* --- Controls -----------------------------------------------------------
+     Sizes for interactive elements. The 28px minimum is a deliberate density
+     choice for a desktop tool; touch targets are not a constraint here, but
+     nothing goes below 28px so pointer accuracy stays reasonable. */
+  --control-height-sm: 24px;
+  --control-height-md: 28px;
+  --control-height-lg: 34px;
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+}

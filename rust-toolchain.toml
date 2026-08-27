@@ -1,0 +1,7 @@
+# Honoured by rustup, which CI uses. A Homebrew-installed toolchain ignores this
+# file, so on such a machine the pin is advisory -- see
+# docs/plans/M0.md "Known deviations". rustup becomes required at M10 for
+# universal and cross builds.
+[toolchain]
+channel = "1.97.1"
+components = ["rustfmt", "clippy"]

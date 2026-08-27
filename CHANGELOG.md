@@ -1,0 +1,268 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
+adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### M4 — Job engine
+
+#### Added
+
+- **A durable job queue.** Jobs, ordered stages, and a per-job monotonic event
+  log in one transaction boundary per state change, so a client can never see
+  an event for a transition the database does not have.
+- **A separate worker process**, supervised exactly as engines are, making the
+  process tree three deep: backend → worker → engine. The M0 parent-death pipe
+  extends down all of it.
+- **Resume after `kill -9`** (gap G3). Checkpoints are content-addressed, so a
+  stage whose inputs changed re-runs automatically — the same mechanism M6's
+  incremental re-dub needs, a milestone early.
+- **Per-item checkpointing**, going past spec §9's per-stage requirement:
+  a `kill -9` forty minutes into a narration costs one sentence, at **3.08 ms**
+  per item (median of seven) against roughly 600 ms of synthesis.
+- **Cancellation that reaches the engine.** A running job goes to `cancelling`
+  and only reports `cancelled` once the worker confirms its subprocess is gone.
+  A looping stage stops between items; a stage that is one long call — an hour
+  of transcription — is interrupted by a watchdog that stops the engine, and
+  the resulting crash is reported as a cancellation rather than a failure.
+- **SSE with `after_seq` replay.** The stream's `id:` is the durable sequence
+  number, so a browser reconnects and resumes by itself.
+- **Job routes**, a **job timeline screen**, and **`voxforge jobs`** — which
+  reads the database rather than the API, because the moment you want it is the
+  moment the backend is misbehaving.
+- **Spans, Prometheus metrics, and JSON logs**, all in-process behind a flag,
+  with **no OTLP exporter in the tree** and a CI check that fails if one
+  appears. Job metrics are read from the store at scrape time, because the
+  process that runs jobs is not the one that serves `/metrics`.
+- **ADR-015** (worker process), **ADR-016** (job store), **ADR-017**
+  (observability).
+
+#### Fixed
+
+- **The packaged desktop app could never reach the backend.** The UI used
+  relative URLs, which the Vite dev proxy served in development and which
+  cannot work under `tauri://` — `/healthz` returned `index.html` with a 200
+  and the UI reported "malformed JSON" while the backend was fine. Broken since
+  M0 and invisible to every test, because they all either stub `fetch` or run
+  against the dev server.
+- **Every API timestamp lost its timezone.** SQLite honours
+  `DateTime(timezone=True)` on write and drops it on read, so the API emitted
+  naive UTC — and `new Date("2026-08-27T20:26:22")` in a browser parses that as
+  *local* time, four hours out here and differently wrong elsewhere. Fixed at
+  the column type, so takes and transcripts are covered too. Invisible to every
+  test until now, because they all compared datetimes to other datetimes from
+  the same source.
+
+#### Proven
+
+- **A SIGKILLed worker leaves nothing behind**, and neither does a SIGKILLed
+  backend — verified through real processes, and verified to fail when the
+  parent-death pipe is removed.
+- **Resume does not repeat work.** Measured with an append-only log rather than
+  by counting output files: the first version of that test counted files and
+  passed with resume switched off entirely.
+
+#### Learned
+
+- **A negative guarantee needs a check that would notice its violation.**
+  ADR-017 says no exporter ships; a grep over the lockfile and the source, plus
+  a test that asks the interpreter, is what keeps that true.
+- **Run the thing.** Four bugs this milestone were found by using the software
+  rather than by testing it: the packaged app's backend URL, `jobs list`
+  reporting 0% for a job that was 56% done, every API timestamp arriving
+  without a timezone (so a browser read it four hours out), and `/metrics`
+  reporting nothing about jobs because the worker's counters live in another
+  process.
+- **A benchmark without a spread is a guess.** The first M4 numbers were a
+  single run; the next came back 2.6× slower because the machine was busy. The
+  published figures are medians of seven with their observed range.
+- **A test that can litter the process table will.** Two workers from a red
+  test run were still alive ninety minutes later, adopted by init, because the
+  failing assertion came before the cleanup. Spawning now goes through a
+  fixture that stops them however the test ends.
+
+### M3 — Transcribe and dictate
+
+#### Added
+
+- **Tier-0 ASR via faster-whisper**, in its own environment. RTF **0.082** for
+  `tiny.en` and **0.310** for `base` multilingual on a 2016 Intel CPU, with
+  word-level timestamps — which spec §5 assigned to a Tier-1 engine.
+- **Live dictation** behind a global shortcut, in an always-on-top overlay,
+  with text stabilising as the model gains context.
+- **Transcript cleanup**: a rules pass that needs no network, plus an optional
+  OpenAI-compatible endpoint for vLLM or Ollama.
+- **Endpoint address classification** — this machine, this network, or outside
+  — with proportionate warnings and a server-side acknowledgement gate.
+- **`voxforge transcribe`** with txt, srt, and vtt output.
+- **Transcribe route** with dictation and stored transcripts.
+- **SRT and VTT export.**
+- **ADR-012** (ASR engine), **ADR-013** (dictation scope), **ADR-014** (cleanup
+  endpoint).
+
+#### Proven
+
+- **The engine boundary generalises.** Two engines now coexist with
+  incompatible pins of both `onnxruntime` and NumPy's major version, and
+  neither reaches the backend. That was ADR-011's claim and M3's stated test of
+  it.
+
+#### Known limitations
+
+- **Dictation is not "system-wide"** as spec §1 words it. Text goes to the
+  clipboard; nothing is typed into other applications. ADR-013 explains why,
+  and the README says so plainly.
+- **SRT and VTT are valid, not compliant.** Netflix line-length and
+  reading-rate rules arrive in M5. The export carries a header saying so.
+- **Word error rate is unmeasured.** It needs a labelled fixture set, which the
+  M10 eval harness builds.
+- **Whisper hallucinates over silence.** Suspect segments are flagged, never
+  removed — dropping them would take real quiet speech with them.
+- **Cleanup endpoints are unverifiable.** VoxForge can classify the address it
+  dials; it cannot know what the software there does with a transcript.
+
+### M2 — Synthesize
+
+The first milestone that produces audio.
+
+#### Added
+
+- **Tier-0 TTS via Piper**, running in its own subprocess with its own virtual
+  environment. Measured at a real-time factor of **0.297** on a 2016 Intel CPU.
+- **Sentence-level streaming** over WebSocket. First chunk in **0.06–0.09 s**,
+  against spec §3's 400 ms target.
+- **Voice profiles with a mandatory consent record**, enforced by the form, the
+  API schema, the service, and a database constraint.
+- **Watermarking on by default**, with the detector shipped in the app and the
+  CLI. Marked audio survives level changes, clipping, trimming from anywhere, a
+  sub-frame offset, and a 16-bit round trip; numbers in `docs/benchmarks.md`.
+- **Provenance manifests** carrying engine, model hash, consent class,
+  watermark scheme, and their own disclaimer.
+- **Content-addressed model cache** with resumable downloads, an accurate ETA,
+  reference counting, and safe eviction.
+- **Engine registry** that refuses jobs an engine cannot do, naming the
+  capability and every candidate that lacked it.
+- **`voxforge` CLI**: `say`, `detect`, `voices`, `models`, with JSON output and
+  exit codes that mean something.
+- **Voices, Synthesize, and Settings screens.**
+- **SQLAlchemy 2.0 + Alembic**, with a test asserting migrations and models
+  agree.
+- **ADR-008** through **ADR-011**, plus amendments to ADR-003 and ADR-004.
+
+#### Changed
+
+- **Python 3.11, not 3.12.** ONNX Runtime ships no macOS `x86_64` wheel for
+  3.12 that installs on macOS 12, so on 3.12 the Tier-0 engine cannot run on
+  the tier gap G7 exists to support. CI still exercises both.
+
+#### Corrected
+
+- **Tier 0 does not clone at all.** ADR-004 originally said cloning fidelity
+  would be *below* the §1 bar. Every permissively licensed CPU ONNX engine is
+  fixed-speaker: there is no cloning until M9. Recorded as an amendment rather
+  than a quiet edit.
+- **Disk before M2 was overstated.** M0 and M1 said ≥60 GB, assuming torch
+  checkpoints. Tier-0 ONNX weights needed roughly 2 GB. The 60 GB figure stands
+  for M9.
+- **`piper-tts` is GPL-3.0-or-later, not MIT** as the M2 plan claimed.
+
+#### Known limitations
+
+- **No voice cloning** until M9, and the README says so.
+- **Piper is audibly synthetic.** Adequate to build the pipeline against, not
+  adequate for §1's "professionally dubbed" bar. No claim is made before the
+  M10 eval harness produces a number.
+- **The watermark is not forensic-grade.** ADR-009 states the threat model. It
+  fails against heavy noise, time-stretching, and a determined attacker.
+- **Lossy-codec watermark survival is unverified.** ffmpeg is not installed on
+  the development machine; measurable from M5.
+
+### M1 — Design system and shell
+
+The vocabulary every feature milestone is assembled from. No product features.
+
+#### Added
+
+- **Two-layer token system.** Raw scales in `tokens.css`, semantic mapping per
+  theme in `themes.css`; components reference only the semantic layer. Dark by
+  default, light under both an attribute and the system media query.
+- **Contrast as a unit test.** 179 assertions covering every semantic pair in
+  both themes against WCAG 2.2 AA. It found thirteen failures on its first run,
+  before a single component existed.
+- **The fifteen primitives** from spec §4: Button, Badge, Panel, Progress,
+  Field, Input, Select, Slider, Tabs, Segmented, Menu, Dialog, Tooltip, Table,
+  Waveform. Each with its own stylesheet and tests.
+- **English, Arabic, and German**, with `lang` and `dir` applied before first
+  render, logical properties enforced by a build check, and typed catalog keys.
+- **Navigation shell** with six sections, empty states naming the milestone
+  that fills each, a working skip link, and theme and language controls.
+- **`/gallery` route** rendering every primitive in every state — the surface
+  the accessibility audit runs against.
+- **Playwright with axe**: 49 tests over seven routes × four theme and locale
+  combinations, plus overlay states, keyboard behaviour, and layout integrity.
+- **`scripts/check-css.sh`** enforcing logical properties and semantic-token-only
+  usage in component styles.
+- **ADR-005** (gallery route over Storybook), **ADR-006** (CSS Modules and
+  custom properties), **ADR-007** (react-i18next).
+- **`docs/benchmarks.md`** with the first measured numbers.
+
+#### Known limitations
+
+- **The WebKit audit runs only in CI.** Playwright installs no browser on macOS
+  12, so the development machine can prove the audit passes in Chrome and no
+  more. WebKit is the engine the Tauri shell actually uses.
+- **Locale catalogs have not had native review.** They are structurally
+  complete and tested for completeness; terms of art like "take", "stem", and
+  "diarization" need a native speaker before any release claims support.
+- **No bundle-size budget.** A limit set before there is a feature workload to
+  size it against would be arbitrary. M2 sets one.
+
+### M0 — Skeleton
+
+The scaffolding every later milestone lands in. No product features.
+
+#### Added
+
+- **Monorepo** with three overlapping workspaces sharing one tree: pnpm for
+  `apps/*` and `packages/*`, uv for `services/*`, and a root Cargo workspace so
+  the Tauri crate shares a single `target/` directory.
+- **FastAPI backend** with `GET /healthz` and a frozen settings model. Binds
+  `127.0.0.1` only; the host is a property rather than a field, so no
+  environment variable can widen it before the M8 auth gates exist.
+- **`voxforge_core.paths.safe_join`**, the path-traversal guard required by
+  spec §7 — table-tested against separators, drive letters, Windows reserved
+  device names, trailing dots, and NFKC-unstable strings, and fuzzed with
+  Hypothesis.
+- **React 19 + Vite + TypeScript UI** with a backend status route, strict mode
+  from the first commit, and an accessibility floor (live region, accessible
+  names, no colour-only state, `prefers-reduced-motion`).
+- **Tauri v2 shell** that opens a window, spawns the backend, and shuts it down.
+- **`scripts/bootstrap.sh`** provisioning CPython 3.12 through uv into an
+  app-owned virtualenv, verifying afterwards that the system interpreter is
+  unchanged.
+- **CI** for three operating systems and four runners, plus
+  `scripts/ci-local.sh` running the same command set locally.
+- **`scripts/check-file-size.sh`** enforcing the 400-line limit (spec rule 4)
+  and the 1 MB fixture limit (spec rule 9).
+- **ADR-001** through **ADR-004**: license, Tauri vs Electron, Python
+  environment strategy, and the Tier-0 engine tier.
+
+#### Changed from the specification
+
+- **Tier 0 is the ONNX/GGUF CPU tier**, not a torch-based cloning model
+  (ADR-004). PyTorch no longer publishes macOS `x86_64` wheels, so torch engines
+  cannot install on the development machine at all. Gap G7 is promoted from
+  fallback to default; torch engines become Tier 1.
+
+#### Known limitations
+
+- **CI has never executed.** The repository is local-only with no remote.
+  `scripts/ci-local.sh` is the enforceable gate.
+- **Backend shutdown kills the direct child only.** Sufficient now; must become
+  a process-group kill in M2 when engines get their own subprocesses.
+- **The GPU latency targets in spec §1 are unmeasured.** The development machine
+  has no CUDA and no MPS. They are left unpublished rather than estimated.
+- **`rust-toolchain.toml` is advisory locally.** It is a rustup feature and a
+  Homebrew toolchain ignores it. rustup becomes required at M10.

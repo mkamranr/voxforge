@@ -1,0 +1,178 @@
+"""What VoxForge knows how to download.
+
+Every entry carries a SHA-256 and a licence. Both are required rather than
+optional: an unverified download is an arbitrary file from the internet being
+handed to an inference runtime, and spec section 5 requires every model's
+licence to be recorded rather than inherited from the engine's.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+__all__ = ["CATALOG", "ModelFile", "ModelSpec", "find_model", "models_for_engine"]
+
+
+@dataclass(frozen=True, slots=True)
+class ModelFile:
+    """One file within a model. Engines usually need several side by side."""
+
+    #: Name the engine expects on disk, e.g. ``en_US-lessac-medium.onnx``.
+    filename: str
+    url: str
+    sha256: str
+    size_bytes: int
+
+
+@dataclass(frozen=True, slots=True)
+class ModelSpec:
+    """A downloadable model."""
+
+    engine_id: str
+    #: Stable identifier, e.g. ``en_US-lessac-medium``.
+    key: str
+    #: Shown in the UI.
+    display_name: str
+    #: BCP-47 tags this model can speak.
+    languages: tuple[str, ...]
+    #: SPDX identifier where one applies, otherwise the licence's own name.
+    #: Recorded per model, not per engine: Piper voices vary by training corpus.
+    license: str
+    files: tuple[ModelFile, ...]
+    #: Sample rate of generated audio, in Hz.
+    sample_rate: int
+
+    @property
+    def total_bytes(self) -> int:
+        """Combined size of every file in this model."""
+        return sum(file.size_bytes for file in self.files)
+
+    @property
+    def primary_file(self) -> ModelFile:
+        """The weights themselves, by convention the first file listed."""
+        return self.files[0]
+
+
+_PIPER_BASE = "https://huggingface.co/rhasspy/piper-voices/resolve/main"
+_WHISPER_BASE = "https://huggingface.co/Systran"
+
+#: Verified by downloading each file and hashing it, not copied from a listing.
+CATALOG: tuple[ModelSpec, ...] = (
+    ModelSpec(
+        engine_id="piper",
+        key="en_US-lessac-medium",
+        display_name="Lessac (US English, medium)",
+        languages=("en-US",),
+        # The Piper *code* is GPL-3.0-or-later; this voice is trained on the
+        # Lessac corpus and released under a Blizzard Challenge licence.
+        # Recorded verbatim rather than approximated to an SPDX id, because
+        # naming the wrong licence is worse than naming an unusual one.
+        license="Blizzard Challenge 2011 (research and personal use)",
+        sample_rate=22050,
+        files=(
+            ModelFile(
+                filename="en_US-lessac-medium.onnx",
+                url=f"{_PIPER_BASE}/en/en_US/lessac/medium/en_US-lessac-medium.onnx",
+                sha256="5efe09e69902187827af646e1a6e9d269dee769f9877d17b16b1b46eeaaf019f",
+                size_bytes=63201294,
+            ),
+            ModelFile(
+                filename="en_US-lessac-medium.onnx.json",
+                url=f"{_PIPER_BASE}/en/en_US/lessac/medium/en_US-lessac-medium.onnx.json",
+                sha256="efe19c417bed055f2d69908248c6ba650fa135bc868b0e6abb3da181dab690a0",
+                size_bytes=4885,
+            ),
+        ),
+    ),
+    # --- ASR ------------------------------------------------------------
+    #
+    # CTranslate2 model directories: the engine loads the *directory*, and
+    # every file has to sit in it under its own name. The content-addressed
+    # store handles that -- blobs are hash-named and hard-linked into place
+    # under the filenames the runtime expects.
+    ModelSpec(
+        engine_id="whisper",
+        key="base",
+        display_name="Whisper base (multilingual)",
+        # Whisper's multilingual models cover roughly 99 languages. Listing
+        # them here would be a wall of text that nothing reads; the manifest
+        # says "model-dependent" and this is the model it depends on.
+        languages=("multilingual",),
+        license="MIT",
+        # Whisper resamples internally; this is the rate it works at.
+        sample_rate=16000,
+        files=(
+            ModelFile(
+                filename="model.bin",
+                url=f"{_WHISPER_BASE}/faster-whisper-base/resolve/main/model.bin",
+                sha256="d01c3014881c9c6f3133c182f3d2887eb6ca1c789a7538c5c007196857a0a6a9",
+                size_bytes=145217532,
+            ),
+            ModelFile(
+                filename="config.json",
+                url=f"{_WHISPER_BASE}/faster-whisper-base/resolve/main/config.json",
+                sha256="56a6d8110d311f19c8f0471e562832c7527f146b567275bfca59fcf7c184da9a",
+                size_bytes=2309,
+            ),
+            ModelFile(
+                filename="tokenizer.json",
+                url=f"{_WHISPER_BASE}/faster-whisper-base/resolve/main/tokenizer.json",
+                sha256="fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab",
+                size_bytes=2203239,
+            ),
+            ModelFile(
+                filename="vocabulary.txt",
+                url=f"{_WHISPER_BASE}/faster-whisper-base/resolve/main/vocabulary.txt",
+                sha256="34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913",
+                size_bytes=459861,
+            ),
+        ),
+    ),
+    ModelSpec(
+        engine_id="whisper",
+        key="tiny.en",
+        display_name="Whisper tiny (English only, fastest)",
+        languages=("en",),
+        license="MIT",
+        sample_rate=16000,
+        files=(
+            ModelFile(
+                filename="model.bin",
+                url=f"{_WHISPER_BASE}/faster-whisper-tiny.en/resolve/main/model.bin",
+                sha256="1a5afae06a4db91c975c9a9d78be5cc110ee4ea022ad57d55492e4550e936b2a",
+                size_bytes=75537502,
+            ),
+            ModelFile(
+                filename="config.json",
+                url=f"{_WHISPER_BASE}/faster-whisper-tiny.en/resolve/main/config.json",
+                sha256="14b1b421a90349bc551b881461426b561a874049cb9e4c4864f2ca384f6a7cc5",
+                size_bytes=2317,
+            ),
+            ModelFile(
+                filename="tokenizer.json",
+                url=f"{_WHISPER_BASE}/faster-whisper-tiny.en/resolve/main/tokenizer.json",
+                sha256="929c5252409436dce1b38a75d1abbcb5e132d170d8e324e4e04ed915fa2d22df",
+                size_bytes=2128466,
+            ),
+            ModelFile(
+                filename="vocabulary.txt",
+                url=f"{_WHISPER_BASE}/faster-whisper-tiny.en/resolve/main/vocabulary.txt",
+                sha256="ff77588746d3a2595d32ab5b69ffd7b95ce2441ac57533cb66fc3eb575a115cf",
+                size_bytes=422309,
+            ),
+        ),
+    ),
+)
+
+
+def find_model(engine_id: str, key: str) -> ModelSpec | None:
+    """Look up a catalog entry, or ``None`` if it is not one we know."""
+    for spec in CATALOG:
+        if spec.engine_id == engine_id and spec.key == key:
+            return spec
+    return None
+
+
+def models_for_engine(engine_id: str) -> tuple[ModelSpec, ...]:
+    """Every catalog entry belonging to one engine."""
+    return tuple(spec for spec in CATALOG if spec.engine_id == engine_id)

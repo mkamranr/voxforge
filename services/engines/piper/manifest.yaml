@@ -1,0 +1,48 @@
+# Capability manifest. Spec §5.
+#
+# Every field here is a promise the orchestrator will hold this engine to. It
+# refuses jobs the manifest does not cover rather than trying and failing part
+# way through, so an over-generous manifest is worse than a conservative one.
+id: piper
+kind: tts
+
+# Piper has voices in roughly forty languages; these are the ones with a
+# catalog entry today. Adding a voice means adding its language here, so the
+# manifest never claims a language nothing installed can speak.
+languages: [en]
+
+supports:
+  # Fixed-speaker. This is the tier-wide constraint recorded in the ADR-004
+  # amendment, not a Piper limitation: no permissively licensed CPU ONNX engine
+  # clones from a reference clip.
+  cloning: false
+  # No natural-language delivery direction. The directorial layer in M6 will
+  # need a Tier-1 engine for this.
+  instruct: false
+  # Piper returns one chunk per synthesize() call, so streaming is our sentence
+  # splitting rather than the engine's. Declared false because the *engine*
+  # does not stream; the pipeline above it does.
+  streaming: false
+  word_timestamps: false
+
+devices: [cpu]
+
+platforms:
+  - darwin-x86_64
+  - darwin-arm64
+  - linux-x86_64
+  - linux-aarch64
+  - windows-x86_64
+
+memory:
+  ram_gb_min: 1
+  vram_gb_min: 0
+
+# The engine code. Individual voices carry their own licences and are recorded
+# per model in the catalog and in NOTICE -- a Piper voice is not GPL merely
+# because Piper is.
+license: GPL-3.0-or-later
+gated: false
+
+interpreter: services/engines/piper/.venv/bin/python
+worker_module: voxforge_engine_piper

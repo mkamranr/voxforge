@@ -1,0 +1,92 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-7);
+  max-inline-size: 52rem;
+}
+
+.page h1 {
+  font-size: var(--text-2xl);
+  color: var(--text-primary);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.textarea {
+  padding: var(--space-4);
+  inline-size: 100%;
+  color: var(--text-primary);
+  background-color: var(--control-bg);
+  border: var(--border-width) solid var(--control-border);
+  border-radius: var(--radius-2);
+  font-family: inherit;
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+  resize: vertical;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  flex-wrap: wrap;
+}
+
+.note {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.error {
+  color: var(--danger-text);
+  font-size: var(--text-sm);
+}
+
+.takes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  list-style: none;
+}
+
+.take {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-block-end: var(--space-6);
+  border-block-end: var(--border-width) solid var(--border-subtle);
+}
+
+.take:last-child {
+  border-block-end: none;
+  padding-block-end: 0;
+}
+
+.takeHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-5);
+}
+
+.takeText {
+  color: var(--text-primary);
+  font-size: var(--text-md);
+}
+
+.takeMeta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.player {
+  inline-size: 100%;
+  max-inline-size: 32rem;
+}

@@ -1,0 +1,163 @@
+{
+  "app": {
+    "name": "VoxForge",
+    "tagline": "Local-first voice and dubbing studio"
+  },
+  "nav": {
+    "landmark": "Main",
+    "primary": "Primary navigation",
+    "skipToContent": "Skip to content",
+    "voices": "Voices",
+    "synthesize": "Synthesize",
+    "transcribe": "Transcribe",
+    "dub": "Dub",
+    "library": "Library",
+    "settings": "Settings",
+    "components": "Components",
+    "jobs": "Jobs"
+  },
+  "backend": {
+    "heading": "Backend",
+    "checking": "Checking…",
+    "connected": "Connected",
+    "unreachable": "Not reachable",
+    "unreachableHint": "Start it with {{command}}",
+    "incompatible": "Version mismatch",
+    "incompatibleDetail": "This interface expects backend {{expected}}, but the backend reports {{actual}}.",
+    "version": "Version",
+    "python": "Python",
+    "platform": "Platform",
+    "dataDir": "Data directory",
+    "uptime": "Uptime",
+    "uptimeSeconds_one": "{{count}} second",
+    "uptimeSeconds_other": "{{count}} seconds"
+  },
+  "theme": {
+    "label": "Theme",
+    "dark": "Dark",
+    "light": "Light",
+    "system": "System"
+  },
+  "locale": {
+    "label": "Language"
+  },
+  "empty": {
+    "comingIn": "Arriving in {{milestone}}",
+    "voices": "Voice profiles, with a consent record on every one.",
+    "synthesize": "Type text, pick a voice, hear it back.",
+    "transcribe": "Turn audio into text, with word-level timings.",
+    "dub": "Translate and re-voice a video, keeping the original timing.",
+    "library": "Long-form projects: books, stories, podcasts.",
+    "settings": "Engines, models, storage, and privacy.",
+    "jobs": "Long-running work appears here with its stages and progress."
+  },
+  "gallery": {
+    "title": "Component gallery",
+    "description": "Every primitive, in every state. This page is what the accessibility audit runs against.",
+    "stateCount_one": "{{count}} state",
+    "stateCount_other": "{{count}} states"
+  },
+  "action": {
+    "retry": "Retry",
+    "close": "Close",
+    "cancel": "Cancel",
+    "confirm": "Confirm",
+    "save": "Save",
+    "delete": "Delete",
+    "more": "More actions"
+  },
+  "common": {
+    "loading": "Loading…",
+    "yes": "Yes",
+    "no": "No"
+  },
+  "consent": {
+    "own_voice": "My own voice",
+    "documented_consent": "Documented consent",
+    "synthetic": "Synthetic",
+    "licensed": "Licensed"
+  },
+  "voices": {
+    "name": "Name",
+    "voice": "Voice",
+    "consent": "Consent",
+    "reference": "Reference",
+    "caption": "Voice profiles and how each was obtained",
+    "create": "New voice",
+    "empty": "No voices yet.",
+    "createHint": "Every voice records how you came by it. This is stored with the profile and appears in every export.",
+    "voiceHint": "Which installed model speaks.",
+    "notInstalled": "not installed",
+    "consentHint": "How the right to use this voice was established.",
+    "referenceHint": "Which document — a signed release, a licence grant.",
+    "referenceRequired": "A reference is required for this consent class."
+  },
+  "synthesize": {
+    "compose": "Compose",
+    "voice": "Voice",
+    "text": "Text",
+    "textHint": "Long text is split into sentences and streamed as each finishes.",
+    "generate": "Generate",
+    "takes": "Takes",
+    "noTakes": "Nothing generated yet.",
+    "star": "Star",
+    "starred": "Starred",
+    "marked": "Watermarked",
+    "unmarked": "Not watermarked",
+    "needsVoice": "Create a voice profile first.",
+    "watermarkNote": "Generated audio carries an inaudible provenance watermark.",
+    "takeCount_one": "{{count}} take",
+    "takeCount_other": "{{count}} takes"
+  },
+  "settings": {
+    "models": "Models",
+    "model": "Model",
+    "size": "Size",
+    "license": "Licence",
+    "installed": "Installed",
+    "modelsCaption": "Downloadable models and their licences"
+  },
+  "detect": {
+    "title": "Check a file",
+    "file": "Audio file",
+    "description": "Drop in any WAV file to check whether VoxForge generated it.",
+    "checking": "Checking…",
+    "found": "Watermark found",
+    "notFound": "No watermark found",
+    "inconclusive": "Inconclusive",
+    "confidence": "Confidence {{confidence}} against a threshold of {{threshold}}.",
+    "caveat": "This checks for VoxForge's own watermark. Its absence does not prove audio was not generated, by this tool or another."
+  },
+  "dictate": {
+    "title": "Dictate",
+    "start": "Start dictating",
+    "stop": "Stop",
+    "recording": "Microphone on",
+    "copy": "Copy",
+    "hint": "Press start and speak. Text settles as the model gains context; the greyed tail is still provisional."
+  },
+  "transcribe": {
+    "saved": "Transcripts",
+    "none": "Nothing transcribed yet.",
+    "suspect_one": "{{count}} segment may be invented",
+    "suspect_other": "{{count}} segments may be invented",
+    "subtitleCaveat": "SRT and VTT here are valid subtitle files, but line length and reading rate are not enforced until M5."
+  },
+  "jobs": {
+    "caption": "Queued and recent jobs",
+    "kind": "Job",
+    "state": "State",
+    "progress": "Progress",
+    "overall": "Overall progress",
+    "empty": "No jobs yet.",
+    "selectOne": "Select a job to see its stages and timeline.",
+    "states": {
+      "queued": "Queued",
+      "running": "Running",
+      "cancelling": "Stopping",
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    }
+  }
+}

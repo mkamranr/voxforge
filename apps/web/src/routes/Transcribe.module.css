@@ -1,0 +1,111 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-7);
+  max-inline-size: 52rem;
+}
+
+.page h1 {
+  font-size: var(--text-2xl);
+  color: var(--text-primary);
+}
+
+.dictation {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  flex-wrap: wrap;
+}
+
+.elapsed {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.transcript {
+  min-block-size: 4rem;
+  padding: var(--space-5);
+  background-color: var(--surface-inset);
+  border-radius: var(--radius-2);
+  color: var(--text-primary);
+  font-size: var(--text-lg);
+  line-height: var(--leading-relaxed);
+}
+
+/*
+ * Tentative text is visibly provisional. The backend distinguishes committed
+ * from tentative precisely so displayed text stops changing; rendering them
+ * identically would discard that and make the transcript look like it is
+ * rewriting itself.
+ */
+.tentative {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.hint {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+}
+
+.error {
+  color: var(--danger-text);
+  font-size: var(--text-sm);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding-block-end: var(--space-6);
+  border-block-end: var(--border-width) solid var(--border-subtle);
+}
+
+.item:last-child {
+  border-block-end: none;
+  padding-block-end: 0;
+}
+
+.itemHeader {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-4);
+}
+
+.meta {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.itemText {
+  color: var(--text-secondary);
+  line-height: var(--leading-relaxed);
+}
+
+.exports {
+  display: flex;
+  gap: var(--space-4);
+}
+
+.exportLink {
+  color: var(--accent-text);
+  font-size: var(--text-sm);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

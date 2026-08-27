@@ -1,0 +1,33 @@
+[project]
+name = "voxforge-engine-whisper"
+version = "0.1.0"
+description = "VoxForge Tier-0 ASR engine worker (faster-whisper)."
+readme = "README.md"
+license = { text = "AGPL-3.0-or-later" }
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    # MIT. Pure Python; the native work is in ctranslate2.
+    "faster-whisper>=1.2",
+    # MIT. Ships macOS x86_64 wheels, which is why this engine can exist at all
+    # on the development machine -- see ADR-012.
+    "ctranslate2>=4.8",
+    #
+    # faster-whisper pulls onnxruntime for its Silero voice-activity filter,
+    # and onnxruntime dropped macOS x86_64: current releases ship no wheel for
+    # it, and 1.23+ requires macOS 13. 1.19.x is the newest that installs here
+    # and it is verified working.
+    #
+    # uv resolves a workspace universally -- newest version satisfying every
+    # platform -- so without this marker the lockfile pins a version that
+    # simply cannot be installed on this machine. The same trap as the Piper
+    # engine, one runtime along.
+    "onnxruntime<1.20; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "onnxruntime>=1.20; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/voxforge_engine_whisper"]

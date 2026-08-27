@@ -1,0 +1,182 @@
+"""Argument parsing and dispatch for ``voxforge``.
+
+argparse rather than click or typer. The surface is four commands with a
+handful of options each, and the standard library covers that without adding a
+dependency to a package users install to run one command. Revisit if the
+command tree grows the kind of depth where argparse subparsers become unwieldy.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+
+from voxforge_cli import __version__
+from voxforge_cli.commands import (
+    Context,
+    cmd_detect,
+    cmd_jobs,
+    cmd_models,
+    cmd_say,
+    cmd_transcribe,
+    cmd_voices,
+    repo_root,
+)
+from voxforge_cli.exit_codes import ExitCode
+from voxforge_cli.output import Reporter
+from voxforge_core.config import Settings
+from voxforge_core.consent import ConsentClass
+from voxforge_core.jobs.state import JobState
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """The complete command tree."""
+    parser = argparse.ArgumentParser(
+        prog="voxforge",
+        description="Local-first voice and dubbing studio.",
+    )
+    parser.add_argument(
+        "--version", action="version", version=f"voxforge {__version__}"
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="machine-readable output on stdout; progress stays on stderr",
+    )
+    parser.add_argument("-q", "--quiet", action="store_true", help="suppress progress")
+
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    say = commands.add_parser("say", help="synthesize speech from text")
+    say.add_argument("text", nargs="?", help="text to speak; reads stdin when omitted")
+    say.add_argument("--voice", required=True, help="voice profile name")
+    say.add_argument("--out", help="output WAV path; defaults to the takes directory")
+    say.add_argument(
+        "--no-watermark",
+        action="store_true",
+        help=(
+            "disable the provenance watermark. Requires --watermark-reason, "
+            "which is stored with the take (spec §6.2)."
+        ),
+    )
+    say.add_argument("--watermark-reason", help="why the watermark was disabled")
+
+    transcribe = commands.add_parser("transcribe", help="turn an audio file into text")
+    transcribe.add_argument("path", help="WAV file to transcribe")
+    transcribe.add_argument("--model", default="base", help="ASR model key")
+    transcribe.add_argument(
+        "--language", help="force a BCP-47 language tag instead of detecting"
+    )
+    transcribe.add_argument(
+        "--format",
+        default="txt",
+        choices=["txt", "srt", "vtt"],
+        help="output format. srt and vtt are valid but not subtitle-compliant until M5",
+    )
+    transcribe.add_argument("--out", help="write to a file instead of stdout")
+    transcribe.add_argument(
+        "--no-cleanup", action="store_true", help="skip the rules-based tidy-up"
+    )
+    transcribe.add_argument(
+        "--no-vad",
+        action="store_true",
+        help=(
+            "disable voice-activity filtering. On by default because Whisper "
+            "produces confident sentences over silence."
+        ),
+    )
+
+    detect = commands.add_parser(
+        "detect", help="check whether a file carries the VoxForge watermark"
+    )
+    detect.add_argument("path", help="WAV file to check")
+
+    voices = commands.add_parser("voices", help="manage voice profiles")
+    voices_sub = voices.add_subparsers(dest="voices_action", required=True)
+    voices_sub.add_parser("list", help="list voice profiles")
+    add = voices_sub.add_parser("add", help="create a voice profile")
+    add.add_argument("name")
+    add.add_argument("--engine", default="piper")
+    add.add_argument("--model", required=True, help="engine voice id")
+    add.add_argument(
+        "--consent",
+        required=True,
+        choices=[member.value for member in ConsentClass],
+        help="how the right to use this voice was established (spec §6.1)",
+    )
+    add.add_argument(
+        "--consent-reference",
+        help=(
+            "the document behind the claim; required for documented_consent "
+            "and licensed"
+        ),
+    )
+
+    jobs = commands.add_parser("jobs", help="inspect the job queue")
+    jobs_sub = jobs.add_subparsers(dest="jobs_action", required=True)
+
+    jobs_list = jobs_sub.add_parser("list", help="recent jobs, newest first")
+    jobs_list.add_argument(
+        "--state",
+        choices=[member.value for member in JobState],
+        help="show only jobs in this state",
+    )
+    jobs_list.add_argument("--limit", type=int, default=20)
+
+    jobs_show = jobs_sub.add_parser("show", help="one job and its stages")
+    jobs_show.add_argument("job_id")
+
+    jobs_events = jobs_sub.add_parser("events", help="replay a job's timeline")
+    jobs_events.add_argument("job_id")
+    # -1 rather than 0, matching the API: sequence numbers start at zero, so
+    # "everything" has to be expressible as something other than zero.
+    jobs_events.add_argument("--after", type=int, default=-1)
+    jobs_events.add_argument("--limit", type=int, default=200)
+
+    models = commands.add_parser("models", help="manage downloaded models")
+    models_sub = models.add_subparsers(dest="models_action", required=True)
+    models_sub.add_parser("list", help="list known models")
+    models_sub.add_parser("disk", help="report disk usage per engine")
+    install = models_sub.add_parser("install", help="download a model")
+    install.add_argument("engine")
+    install.add_argument("key")
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Entry point. Returns a process exit status."""
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    reporter = Reporter(as_json=args.json, quiet=args.quiet)
+    settings = Settings()
+    settings.ensure_data_dirs()
+    context = Context(settings=settings, reporter=reporter, repo_root=repo_root())
+
+    handlers = {
+        "say": cmd_say,
+        "transcribe": cmd_transcribe,
+        "detect": cmd_detect,
+        "voices": cmd_voices,
+        "jobs": cmd_jobs,
+        "models": cmd_models,
+    }
+
+    handler = handlers.get(args.command)
+    if handler is None:  # pragma: no cover - argparse rejects this first
+        parser.error(f"unknown command: {args.command}")
+
+    try:
+        return int(handler(context, args))
+    except KeyboardInterrupt:
+        # 130 is the shell convention for SIGINT, and scripts check for it.
+        reporter.warn("interrupted")
+        return 130
+    except Exception as error:  # the top-level boundary; nothing escapes
+        reporter.failure(f"{type(error).__name__}: {error}")
+        return int(ExitCode.FAILURE)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,72 @@
+VoxForge
+Copyright (C) 2026 VoxForge contributors
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU Affero General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option) any
+later version. See LICENSE for the full text, and
+docs/decisions/ADR-001-license.md for why.
+
+--------------------------------------------------------------------------------
+THIRD-PARTY MODEL WEIGHTS AND ENGINES
+--------------------------------------------------------------------------------
+
+VoxForge's own license does not govern the models it runs. Every model weight
+this application can download or bundle is recorded below with its license,
+per spec section 5.
+
+Gated or restrictively licensed weights are NEVER bundled. Their terms are shown
+to the user before the first download.
+
+Piper voice: en_US-lessac-medium
+  Licence: Blizzard Challenge 2011 terms (research and personal use)
+  Source:  https://huggingface.co/rhasspy/piper-voices
+  SHA-256: 5efe09e69902187827af646e1a6e9d269dee769f9877d17b16b1b46eeaaf019f
+
+  Recorded verbatim rather than mapped to an SPDX identifier, because naming
+  the wrong licence is worse than naming an unusual one. Note that this is the
+  *voice's* licence and is not the same as the engine's: Piper the software is
+  GPL-3.0-or-later, and its voices vary by training corpus. Spec section 5
+  requires each model's licence to be known rather than inherited.
+
+  These terms are narrower than the application's own licence. They are shown
+  to the user before the first download and are recorded in the model cache.
+
+--------------------------------------------------------------------------------
+THIRD-PARTY SOFTWARE DEPENDENCIES
+--------------------------------------------------------------------------------
+
+Dependency licenses are recorded in the respective lockfiles (uv.lock,
+pnpm-lock.yaml, Cargo.lock, and services/engines/*/uv.lock). Notable runtime
+components requiring attribution are listed here.
+
+faster-whisper, ctranslate2
+  Licence: MIT (both)
+  Source:  https://github.com/SYSTRAN/faster-whisper
+           https://github.com/OpenNMT/CTranslate2
+
+  Present only inside the Whisper engine environment. CTranslate2 is the reason
+  that engine exists on Intel macOS at all -- see
+  docs/decisions/ADR-012-tier0-asr-engine.md.
+
+Whisper models: base (multilingual), tiny.en
+  Licence: MIT
+  Source:  https://huggingface.co/Systran
+
+  OpenAI released the Whisper weights under MIT; these are the CTranslate2
+  conversions published by Systran, under the same terms.
+
+piper-tts
+  Licence: GPL-3.0-or-later
+  Source:  https://github.com/OHF-Voice/piper1-gpl
+
+  Copyleft, and compatible with this application's AGPL-3.0-or-later. It runs
+  in its own subprocess with its own virtual environment (see
+  docs/decisions/ADR-011-engine-process-isolation.md), which keeps it out of
+  the backend's dependency graph. The Apache-2.0 plugin SDK planned for M9 must
+  not link it.
+
+onnxruntime (MIT), numpy (BSD-3-Clause)
+  Present only inside the Piper engine environment, pinned there to versions
+  that support macOS x86_64. See the amendment in
+  docs/decisions/ADR-003-python-env-strategy.md.

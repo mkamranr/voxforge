@@ -1,0 +1,40 @@
+# Architecture decision records
+
+One file per decision that was not obvious. Each states the options that were
+considered, which was chosen, and — the part that matters six months later —
+**the cost that was accepted**. A decision recorded without its cost is a
+decision nobody can revisit honestly.
+
+Several of these were amended after measurement contradicted them. The
+amendments are in place rather than rewritten, so the original reasoning and
+what disproved it both survive.
+
+| | Decision | Milestone | Note |
+|---|---|---|---|
+| [001](ADR-001-license.md) | AGPL-3.0-or-later, Apache-2.0 for the plugin SDK | M0 | |
+| [002](ADR-002-tauri-vs-electron.md) | Tauri v2 over Electron | M0 | Cost: WebView variance across platforms |
+| [003](ADR-003-python-env-strategy.md) | uv-provisioned CPython, app-owned venv | M0 | **Amended:** 3.12 → 3.11, no ONNX wheel for macOS x86_64 |
+| [004](ADR-004-tier0-cpu-engine-tier.md) | Tier 0 is ONNX/GGUF on CPU | M0 | **Amended:** Tier 0 does not clone at all |
+| [005](ADR-005-gallery-route-not-storybook.md) | A gallery route, not Storybook | M1 | |
+| [006](ADR-006-css-modules-and-tokens.md) | CSS Modules and custom properties | M1 | |
+| [007](ADR-007-i18n-react-i18next.md) | react-i18next | M1 | Arabic's six CLDR plural categories decided it |
+| [008](ADR-008-tier0-tts-engine.md) | Piper as the Tier-0 TTS engine | M2 | Licence checked against PyPI, not recalled |
+| [009](ADR-009-watermarking-scheme.md) | In-house spread-spectrum watermark | M2 | With an explicit threat model and what it does *not* survive |
+| [010](ADR-010-persistence.md) | SQLAlchemy 2.0 and Alembic over SQLite | M2 | |
+| [011](ADR-011-engine-process-isolation.md) | Each engine is a separate process and environment | M2 | The dependency conflict that forced it is recorded |
+| [012](ADR-012-tier0-asr-engine.md) | faster-whisper as the Tier-0 ASR engine | M3 | |
+| [013](ADR-013-dictation-scope.md) | Dictation is overlay-and-clipboard, not keystroke injection | M3 | The line, and why it is not crossed casually |
+| [014](ADR-014-cleanup-endpoint.md) | Transcript cleanup: local rules, optional endpoint | M3 | Address classification, fail-closed |
+| [015](ADR-015-worker-process.md) | Jobs run in a separate worker process | M4 | Cost: the process tree becomes three deep |
+| [016](ADR-016-job-store.md) | Job store, event log, content-addressed checkpoints | M4 | Per-item checkpointing goes past what the spec asks |
+| [017](ADR-017-observability.md) | Observability with no exporter | M4 | An absent transport, not a disabled one |
+
+## Writing one
+
+An ADR is worth the file when a reasonable engineer would ask "why is it like
+this?" and the code cannot answer. It should name what was rejected and what
+that rejection costs — an ADR that only argues for the chosen option is a
+justification, not a decision record.
+
+When measurement later contradicts one, amend it in place. The wrong original
+reasoning is the useful part: it shows what looked true beforehand.

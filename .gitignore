@@ -1,0 +1,74 @@
+# --- Rust / Cargo ---
+target/
+**/*.rs.bk
+*.pdb
+
+# --- Node / pnpm ---
+node_modules/
+dist/
+dist-ssr/
+.vite/
+*.tsbuildinfo
+.eslintcache
+
+# --- Python / uv ---
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# --- Tauri ---
+apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/target/
+
+# --- VoxForge runtime data (spec rule 9: never commit anything under data/) ---
+data/
+.voxforge/
+
+# --- Model weights: never committed, regardless of location (spec rule 9) ---
+*.onnx
+*.onnx_data
+*.gguf
+*.ggml
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.ckpt
+
+# --- Media: audio fixtures over 1 MB are forbidden (spec rule 9).
+# Small, license-cleared fixtures under tests/fixtures/ must be force-added
+# and are checked by scripts/check-file-size.sh.
+*.wav
+*.mp3
+*.flac
+*.m4a
+*.m4b
+*.ogg
+*.opus
+*.mp4
+*.mkv
+*.mov
+
+# --- Local env / secrets ---
+.env
+.env.local
+*.local
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# --- Playwright ---
+test-results/
+playwright-report/
+blob-report/
+.playwright/

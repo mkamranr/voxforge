@@ -1,0 +1,243 @@
+/*
+ * Semantic tokens: the only layer components are allowed to reference.
+ *
+ * Dark is defined on bare :root, because the product is dark-first. Light is
+ * redefined under both [data-theme="light"] and the prefers-color-scheme media
+ * query, so an explicit choice and the system default both work. No colour is
+ * ever defined only inside a media query -- a token that exists in one branch
+ * and not the other is a theme that breaks in the branch that lacks it.
+ *
+ * Every foreground/background pair below is checked against WCAG 2.2 AA by
+ * tests/tokens.contrast.test.ts, in both themes. Changing a value here without
+ * running that test is how a theme silently stops being accessible.
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* --- Surfaces ---------------------------------------------------------- */
+  --surface-sunken: var(--neutral-1000);
+  --surface-base: var(--neutral-950);
+  --surface-raised: var(--neutral-900);
+  --surface-overlay: var(--neutral-850);
+  --surface-inset: var(--neutral-800);
+  --surface-hover: var(--neutral-850);
+  --surface-active: var(--neutral-800);
+  --surface-selected: var(--blue-950);
+
+  /* --- Text -------------------------------------------------------------- */
+  --text-primary: var(--neutral-50);
+  --text-secondary: var(--neutral-200);
+  --text-muted: var(--neutral-300);
+  /* Exempt from contrast minimums: WCAG 1.4.3 excludes inactive components. */
+  --text-disabled: var(--neutral-600);
+  --text-inverse: var(--neutral-1000);
+
+  /* --- Borders -------------------------------------------------------------
+     Two kinds, and the distinction is an accessibility one rather than a
+     stylistic one. --border-subtle and --border-default are structural: they
+     divide regions and are decorative under WCAG 1.4.11, which applies only to
+     information required to *identify a component*. --border-strong and
+     --control-border do identify components, so they are held to 3:1 and
+     tested. Reaching for --border-default to outline an input is therefore a
+     bug, not a preference. */
+  --border-subtle: var(--neutral-800);
+  --border-default: var(--neutral-700);
+  --border-strong: var(--neutral-500);
+
+  /* --- Accent -------------------------------------------------------------
+     Two accents, deliberately. --accent is a fill; --accent-text is the same
+     hue tuned to pass 4.5:1 as text on a surface. One token cannot do both
+     jobs at AA in both themes. */
+  --accent: var(--blue-500);
+  --accent-hover: var(--blue-400);
+  --accent-active: var(--blue-600);
+  --accent-subtle: var(--blue-950);
+  --accent-text: var(--blue-400);
+  --on-accent: var(--neutral-1000);
+
+  /* --- Status ------------------------------------------------------------ */
+  --danger: var(--red-500);
+  --danger-hover: var(--red-400);
+  --danger-subtle: var(--red-950);
+  --danger-text: var(--red-400);
+  --on-danger: var(--neutral-1000);
+
+  --success: var(--green-500);
+  --success-subtle: var(--green-950);
+  --success-text: var(--green-400);
+  --on-success: var(--neutral-1000);
+
+  --warning: var(--amber-500);
+  --warning-subtle: var(--amber-950);
+  --warning-text: var(--amber-400);
+  --on-warning: var(--neutral-1000);
+
+  --info-text: var(--blue-400);
+
+  /* --- Controls ---------------------------------------------------------- */
+  --control-bg: var(--neutral-850);
+  --control-bg-hover: var(--neutral-800);
+  --control-bg-active: var(--neutral-700);
+  --control-border: var(--neutral-500);
+  --control-border-hover: var(--neutral-400);
+
+  /* --- Focus --------------------------------------------------------------
+     Must reach 3:1 against every surface it can appear on (WCAG 1.4.11). */
+  --focus-ring: var(--blue-400);
+
+  /* --- Elevation -----------------------------------------------------------
+     Semantic, not primitive: a shadow that reads correctly on a dark surface is
+     far too heavy on a light one, so elevation is a theme decision. */
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 30%);
+  --shadow-2: 0 4px 12px rgb(0 0 0 / 35%);
+  --shadow-3: 0 12px 32px rgb(0 0 0 / 45%);
+
+  /* --- Waveform ------------------------------------------------------------
+     Named separately because the waveform is a data visualisation, not
+     decoration: its colours carry meaning and must survive theme changes with
+     that meaning intact. */
+  --wave-peak: var(--blue-400);
+  --wave-peak-muted: var(--neutral-500);
+  --wave-axis: var(--neutral-700);
+  --wave-playhead: var(--red-400);
+  --wave-selection: var(--blue-950);
+}
+
+/* --- Light ---------------------------------------------------------------
+   Redefined in two places on purpose: the attribute for an explicit choice,
+   the media query for the system default. */
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --surface-sunken: var(--neutral-50);
+  --surface-base: var(--neutral-25);
+  --surface-raised: var(--neutral-0);
+  --surface-overlay: var(--neutral-0);
+  --surface-inset: var(--neutral-50);
+  --surface-hover: var(--neutral-50);
+  --surface-active: var(--neutral-100);
+  --surface-selected: var(--blue-100);
+
+  --text-primary: var(--neutral-900);
+  --text-secondary: var(--neutral-700);
+  --text-muted: var(--neutral-600);
+  --text-disabled: var(--neutral-300);
+  --text-inverse: var(--neutral-0);
+
+  --border-subtle: var(--neutral-100);
+  --border-default: var(--neutral-200);
+  --border-strong: var(--neutral-400);
+
+  --accent: var(--blue-600);
+  --accent-hover: var(--blue-500);
+  --accent-active: var(--blue-700);
+  --accent-subtle: var(--blue-100);
+  --accent-text: var(--blue-700);
+  --on-accent: var(--neutral-0);
+
+  --danger: var(--red-600);
+  --danger-hover: var(--red-500);
+  --danger-subtle: var(--red-100);
+  --danger-text: var(--red-700);
+  --on-danger: var(--neutral-0);
+
+  --success: var(--green-600);
+  --success-subtle: var(--green-100);
+  --success-text: var(--green-700);
+  --on-success: var(--neutral-0);
+
+  --warning: var(--amber-600);
+  --warning-subtle: var(--amber-100);
+  --warning-text: var(--amber-700);
+  --on-warning: var(--neutral-1000);
+
+  --info-text: var(--blue-700);
+
+  --control-bg: var(--neutral-0);
+  --control-bg-hover: var(--neutral-50);
+  --control-bg-active: var(--neutral-100);
+  --control-border: var(--neutral-400);
+  --control-border-hover: var(--neutral-500);
+
+  --focus-ring: var(--blue-600);
+
+  --wave-peak: var(--blue-600);
+  --wave-peak-muted: var(--neutral-400);
+  --wave-axis: var(--neutral-200);
+  --wave-playhead: var(--red-600);
+  --wave-selection: var(--blue-100);
+
+  --shadow-1: 0 1px 2px rgb(16 24 40 / 8%);
+  --shadow-2: 0 4px 12px rgb(16 24 40 / 10%);
+  --shadow-3: 0 12px 32px rgb(16 24 40 / 14%);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+
+    --surface-sunken: var(--neutral-50);
+    --surface-base: var(--neutral-25);
+    --surface-raised: var(--neutral-0);
+    --surface-overlay: var(--neutral-0);
+    --surface-inset: var(--neutral-50);
+    --surface-hover: var(--neutral-50);
+    --surface-active: var(--neutral-100);
+    --surface-selected: var(--blue-100);
+
+    --text-primary: var(--neutral-900);
+    --text-secondary: var(--neutral-700);
+    --text-muted: var(--neutral-600);
+    --text-disabled: var(--neutral-300);
+    --text-inverse: var(--neutral-0);
+
+    --border-subtle: var(--neutral-100);
+    --border-default: var(--neutral-200);
+    --border-strong: var(--neutral-400);
+
+    --accent: var(--blue-600);
+    --accent-hover: var(--blue-500);
+    --accent-active: var(--blue-700);
+    --accent-subtle: var(--blue-100);
+    --accent-text: var(--blue-700);
+    --on-accent: var(--neutral-0);
+
+    --danger: var(--red-600);
+    --danger-hover: var(--red-500);
+    --danger-subtle: var(--red-100);
+    --danger-text: var(--red-700);
+    --on-danger: var(--neutral-0);
+
+    --success: var(--green-600);
+    --success-subtle: var(--green-100);
+    --success-text: var(--green-700);
+    --on-success: var(--neutral-0);
+
+    --warning: var(--amber-600);
+    --warning-subtle: var(--amber-100);
+    --warning-text: var(--amber-700);
+    --on-warning: var(--neutral-1000);
+
+    --info-text: var(--blue-700);
+
+    --control-bg: var(--neutral-0);
+    --control-bg-hover: var(--neutral-50);
+    --control-bg-active: var(--neutral-100);
+    --control-border: var(--neutral-400);
+    --control-border-hover: var(--neutral-500);
+
+    --focus-ring: var(--blue-600);
+
+    --wave-peak: var(--blue-600);
+    --wave-peak-muted: var(--neutral-400);
+    --wave-axis: var(--neutral-200);
+    --wave-playhead: var(--red-600);
+    --wave-selection: var(--blue-100);
+
+    --shadow-1: 0 1px 2px rgb(16 24 40 / 8%);
+    --shadow-2: 0 4px 12px rgb(16 24 40 / 10%);
+    --shadow-3: 0 12px 32px rgb(16 24 40 / 14%);
+  }
+}

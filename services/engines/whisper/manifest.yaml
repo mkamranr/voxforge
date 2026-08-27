@@ -1,0 +1,40 @@
+# Capability manifest. Spec §5.
+id: whisper
+kind: asr
+
+# Whisper's language set comes from the loaded weights: the multilingual models
+# cover ~99 languages, the .en models exactly one. Declaring a fixed list would
+# be wrong for both, so the manifest says the honest thing and the orchestrator
+# checks the installed model instead.
+languages: [model-dependent]
+
+supports:
+  cloning: false
+  instruct: false
+  # Not a streaming model. Live partials in M3 are a sliding window this
+  # pipeline maintains, not something the engine provides -- spec §5 puts a
+  # genuinely streaming ASR at Tier 1. Declared false so the orchestrator never
+  # promises an engine capability that belongs to the layer above it.
+  streaming: false
+  # The one place Tier 0 exceeds what spec §5 expected of it.
+  word_timestamps: true
+
+devices: [cpu]
+
+platforms:
+  - darwin-x86_64
+  - darwin-arm64
+  - linux-x86_64
+  - linux-aarch64
+  - windows-x86_64
+
+memory:
+  # base int8 is ~150 MB resident; small is roughly triple that.
+  ram_gb_min: 1
+  vram_gb_min: 0
+
+license: MIT
+gated: false
+
+interpreter: services/engines/whisper/.venv/bin/python
+worker_module: voxforge_engine_whisper

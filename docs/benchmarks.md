@@ -1,0 +1,261 @@
+# Benchmarks
+
+Every number here names the hardware it was measured on, per spec §11. A figure
+without a machine beside it is not a benchmark, and no number appears here
+before it has been measured.
+
+## Reference machines
+
+| ID | Machine | Notes |
+|---|---|---|
+| **dev-intel** | MacBook Pro, Intel i7-6820HQ (4C/8T, 2.7 GHz), 16 GB RAM, Intel HD 530 + Radeon Pro 455, macOS 12.7.6, x86_64 | The development machine. No CUDA, no MPS. Represents the G7 tier. |
+| _apple-silicon_ | — | **Not yet available.** The §1 latency target of ≤5 s per sentence is unmeasured. |
+| _cuda-midrange_ | — | **Not yet available.** The §1 target of ≤3 s per sentence is unmeasured. |
+
+Two of the three quality bars in spec §1 cannot be measured at all until
+hardware exists to measure them on. They are recorded as unmeasured rather than
+estimated.
+
+## Synthesis — M2
+
+Measured on **dev-intel** with Piper `en_US-lessac-medium` (63 MB, 22 050 Hz).
+
+| | |
+|---|---|
+| Model load | 1.85 s |
+| Synthesis, 85-character sentence | 1.59 s → 5.36 s of audio |
+| **Real-time factor** | **0.297** — 3.4× faster than realtime |
+| Full request, warm engine | 2.25 s → 3.59 s of audio |
+| **Streaming, first chunk** | **0.09 s** |
+
+Spec §3 asks for a first audio chunk under 400 ms. Sentence-level streaming
+delivers it in 90 ms on a ten-year-old Intel CPU — comfortably inside the
+target, which is why token-level streaming stayed deferred.
+
+Spec §1's targets of ≤5 s on Apple Silicon and ≤3 s on mid-range CUDA remain
+**unmeasured**: no such hardware is available. The x86 CPU number above is what
+this project can honestly report.
+
+## Transcription — M3
+
+Measured on **dev-intel** through the shipped engine and the shipped model
+cache, not through a library call. Greedy decoding, a warm-up pass discarded,
+best of three.
+
+| Model | Size | Load | RTF | |
+|---|---|---|---|---|
+| `whisper base` (multilingual) | 148 MB | 2.51 s | **0.310** | 3× realtime |
+| `whisper tiny.en` | 78 MB | 2.87 s | **0.082** | 12× realtime |
+
+`base` is the Tier-0 default despite being slower, because M5's dubbing has to
+transcribe a source language that is not English by definition. Both remain
+one-click installs.
+
+An earlier measurement of `base.en` read 0.168, and the gap to `base`'s 0.310
+is real: the multilingual model is genuinely slower than the English-only one
+of the same size. Multilingual capability is being paid for in speed, and both
+figures are recorded rather than the flattering one.
+
+**A methodology note.** The first RTF reading taken during M3 planning was
+1.066, which would have made live dictation look marginal. It was warm-up
+contamination — the first decode after loading pays lazy initialisation. Every
+figure above discards a warm-up pass. The difference between the two
+methodologies was a factor of twelve, which is larger than any difference this
+table reports between models.
+
+### Dictation
+
+| | |
+|---|---|
+| First partial | ~1.0 s after speech starts |
+| Transcription cadence | every 1.0 s |
+| Window ceiling | 15 s, trimmed as text commits |
+| Full-recording retention | 10 minutes (~38 MB at 16 kHz) |
+
+**Not measured:** word error rate. It needs a labelled fixture set, which the
+M10 eval harness builds. Transcription of VoxForge's own synthesized speech is
+word-perfect, and that is a much easier case than real recorded speech — so it
+is reported here as a smoke test rather than as an accuracy figure.
+
+## Job engine — M4
+
+`uv run python scripts/bench-m4.py`, seven runs, median with the observed
+range. The range is printed because the first draft of this section quoted a
+single run and the next one came back **2.6× slower** — the machine had a
+backend, a dev server and the app on it. A number with no spread beside it is a
+number that has not been checked.
+
+Even at rest this laptop's load average sat near 5, so these are upper bounds
+on a quiet machine rather than best cases.
+
+| | median | range |
+|---|---|---|
+| Create a job (two stages plus its first event) | **5.35 ms** | 3.43 – 7.27 |
+| Commit one item of progress | **3.08 ms** | 2.48 – 6.00 |
+| Replay 105 events for one job | **4.07 ms** | 3.16 – 7.11 |
+| Recovery scan across 50 jobs | **6.29 ms** | 4.73 – 8.33 |
+
+### What the per-item number means
+
+3.08 ms per item is the price of ADR-016's within-stage checkpointing, paid
+once per sentence. Against the measured TTS cost — RTF 0.297, so roughly
+600 ms of work for a two-second sentence — that is **about half a percent of
+overhead**, in exchange for a `kill -9` costing one sentence instead of the
+whole render. A 500-sentence narration spends around 1.5 seconds in total on
+checkpointing and protects forty minutes of work.
+
+It would be the wrong trade at a finer grain: checkpointing per audio frame
+would cost more than the synthesis it protects.
+
+### Durable writes
+
+| | median | range |
+|---|---|---|
+| Plain 200 KB write | 0.53 ms | 0.42 – 0.63 |
+| Durable write (temp file, fsync, rename, fsync dir) | **0.96 ms** | 0.83 – 1.44 |
+| Overhead | 0.49 ms (≈1.8×) | 0.30 – 0.92 |
+
+**That number is honest about macOS, not about durability in general.** Here
+`fsync` returns once the data reaches the drive, without waiting for the
+drive's own cache; forcing that needs `F_FULLFSYNC`, which costs tens of
+milliseconds and is deliberately not used. So a completed stage survives a
+process crash, a `kill -9`, and a kernel panic — but a power cut in the wrong
+millisecond can still lose it on this platform. Gap G3 names `kill -9`, which
+is fully covered, and the atomic rename that prevents a *torn* file holds
+either way.
+
+On Linux the same call is a real device flush and the number would be larger.
+There is no Linux machine in this project, so that is unmeasured.
+
+## Watermark — M2
+
+Measured on **dev-intel**, on real Piper speech. Scheme `voxforge-ss-v1`,
+threshold 0.035. See [ADR-009](decisions/ADR-009-watermarking-scheme.md) for the
+threat model these numbers sit inside.
+
+**Audibility**
+
+| Signal | Signal-to-watermark ratio |
+|---|---|
+| Piper speech | 33 dB |
+| Synthetic harmonic stack (the harder case) | 22 dB |
+
+**Detection, marked audio**
+
+| Transformation | Confidence | Detected |
+|---|---|---|
+| Untouched | +0.084 | ✅ |
+| Volume × 0.5 | +0.080 | ✅ |
+| Volume × 1.8, clipped | +0.083 | ✅ |
+| First 1.5 s only | +0.082 | ✅ |
+| Middle 2 s (offset trim) | +0.075 | ✅ |
+| Offset by 137 samples | +0.067 | ✅ |
+| 16-bit WAV round trip | +0.082 | ✅ |
+| Additive noise at −34 dB | +0.032 | ❌ |
+| Crude 2× downsample | −0.001 | ❌ |
+
+**False positives, unmarked audio**
+
+| Signal | Confidence | Detected |
+|---|---|---|
+| Piper speech | −0.002 | ✅ correctly not detected |
+| White noise | +0.016 | ✅ |
+| 440 Hz tone | −0.023 | ✅ |
+| Silence | 0.000 | reported inconclusive |
+
+Worst marked score +0.067 against worst unmarked +0.016: a margin of about 4×,
+which is where the 0.035 threshold came from.
+
+**Not measured:** lossy codec round-trips. ffmpeg is not installed on this
+machine, so MP3, AAC, and Opus survival is claimed by ADR-009 and unverified.
+It becomes measurable in M5, when ffmpeg becomes a dependency, and the claim
+should be treated as untested until then.
+
+## Frontend bundle — M1
+
+Measured on **dev-intel**, `vite build`, production mode.
+
+| Asset | Raw | Gzipped |
+|---|---|---|
+| JavaScript | 370 kB | 120 kB |
+| CSS | 27 kB | 5 kB |
+| HTML | 0.4 kB | 0.3 kB |
+| **Total** | **397 kB** | **125 kB** |
+
+What that buys at M1: React 19, react-router, i18next with three locale
+catalogs, fifteen primitives, the shell, and the gallery route.
+
+The gallery is included in production builds (ADR-005) so the accessibility
+audit runs against the shipped artifact. It accounts for a meaningful share of
+the above; if bundle size becomes a constraint it is the obvious first thing to
+split into a lazy chunk.
+
+**No budget is enforced yet.** A limit set before there is a feature workload to
+size it against would be arbitrary. M2 is the point to set one, when synthesis
+UI shows what a real screen costs.
+
+## Test suite — M1
+
+Measured on **dev-intel**.
+
+| Suite | Count | Wall clock |
+|---|---|---|
+| Python (pytest) | 594 | ~24 s |
+| Web unit (vitest) | 594 | ~9 s |
+| Rust (cargo test) | 21 | <1 s |
+| End-to-end (Playwright, Chrome) | 49 | ~40 s |
+| **Local gate** (`scripts/ci-local.sh`, without e2e) | — | ~90 s |
+
+Counts are current as of M3; the M1 heading is kept because the measurement
+method has not changed.
+
+Spec §10 asks for contract tests that run in under five seconds and gate every
+commit. The Python suite meets that.
+
+## Build times — M1
+
+Measured on **dev-intel**, warm caches.
+
+| Task | Time |
+|---|---|
+| `vite build` | ~2 s |
+| `cargo build --release` (Tauri, cold) | ~5 min |
+| `pnpm tauri build --debug` (bundle + dmg) | ~1 min after a warm Rust cache |
+
+## Disk
+
+Measured on **dev-intel** after M1, with debug and release Rust builds and a
+bundled `.app` and `.dmg` present.
+
+| | |
+|---|---|
+| `target/` | 4.0 GB |
+| `node_modules/` | 216 MB |
+| `.venv/` | 84 MB |
+| **Total in-repo** | **~4.3 GB** |
+
+Playwright browsers are **not** included: none could be installed on this
+machine (see below), so the ~500 MB they normally cost is a CI-only expense
+here.
+
+**Correction.** M0 and M1 both stated ≥ 60 GB free before M2. That assumed
+torch checkpoints. Tier-0 ONNX weights are far smaller — the Piper voice is
+63 MB and the engine's own environment about 200 MB — so **M2 needed roughly
+2 GB**, not 60. The 60 GB figure stands for M9, when Tier-1 GPU engines arrive.
+
+## Not measured, and why
+
+Honesty about coverage matters more than a full-looking table.
+
+| | |
+|---|---|
+| Cloning speaker similarity | **Tier 0 does not clone at all** — see the [ADR-004 amendment](decisions/ADR-004-tier0-cpu-engine-tier.md). There is nothing to measure until M9. |
+| Naturalness | Piper is a VITS-class model and audibly synthetic. The §1 bar is measured by the M10 eval harness, not asserted before then. |
+| Lossy-codec watermark survival | ffmpeg is not installed here. Measurable from M5. |
+| Word error rate | Needs a labelled fixture set; the M10 eval harness builds one. Word-perfect on our own synthesized speech, which is a far easier case than real recordings. |
+| Dictation accuracy over long sessions | Only short sessions have been driven end to end. |
+| Incremental re-dub | M6. This is the headline number and belongs in the README once it exists. |
+| Durable-write cost on Linux | macOS `fsync` is not a device flush; the Linux number would be larger and there is no Linux machine here. |
+| Job throughput under contention | One worker, one job at a time (ADR-015). Concurrency is M9, and measuring contention that cannot happen yet would be inventing a workload. |
+| WebKit rendering and audit | Playwright installs no browser on macOS 12, so the WebKit pass runs only in CI. This machine can prove the audit passes in Chrome and nothing more. |
+| Cold start | The shell opens, but there is no meaningful first-run work to time until the model manager lands in M2. |

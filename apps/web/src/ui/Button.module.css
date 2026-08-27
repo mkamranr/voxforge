@@ -1,0 +1,117 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding-inline: var(--space-5);
+  block-size: var(--control-height-md);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-2);
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-standard),
+    border-color var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard);
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  color: var(--text-disabled);
+  background-color: var(--control-bg);
+  border-color: var(--border-subtle);
+}
+
+/* Busy, not disabled: still focusable, so the pointer must still say "no". */
+.button[aria-disabled="true"] {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+/* --- Variants ------------------------------------------------------------- */
+
+.primary {
+  color: var(--on-accent);
+  background-color: var(--accent);
+}
+
+.primary:hover:not(:disabled, [aria-disabled="true"]) {
+  background-color: var(--accent-hover);
+}
+
+.primary:active:not(:disabled, [aria-disabled="true"]) {
+  background-color: var(--accent-active);
+}
+
+.secondary {
+  color: var(--text-primary);
+  background-color: var(--control-bg);
+  border-color: var(--control-border);
+}
+
+.secondary:hover:not(:disabled, [aria-disabled="true"]) {
+  background-color: var(--control-bg-hover);
+  border-color: var(--control-border-hover);
+}
+
+.secondary:active:not(:disabled, [aria-disabled="true"]) {
+  background-color: var(--control-bg-active);
+}
+
+.ghost {
+  color: var(--text-secondary);
+  background-color: transparent;
+}
+
+.ghost:hover:not(:disabled, [aria-disabled="true"]) {
+  color: var(--text-primary);
+  background-color: var(--surface-hover);
+}
+
+.ghost:active:not(:disabled, [aria-disabled="true"]) {
+  background-color: var(--surface-active);
+}
+
+.danger {
+  color: var(--on-danger);
+  background-color: var(--danger);
+}
+
+.danger:hover:not(:disabled, [aria-disabled="true"]) {
+  background-color: var(--danger-hover);
+}
+
+/* --- Sizes ---------------------------------------------------------------- */
+
+.sm {
+  block-size: var(--control-height-sm);
+  padding-inline: var(--space-4);
+  font-size: var(--text-sm);
+}
+
+.lg {
+  block-size: var(--control-height-lg);
+  padding-inline: var(--space-6);
+  font-size: var(--text-lg);
+}
+
+.md {
+  block-size: var(--control-height-md);
+}
+
+/* Square, so an icon sits centred rather than in a wide pill. */
+.iconOnly {
+  padding-inline: 0;
+  inline-size: var(--control-height-md);
+}
+
+.iconOnly.sm {
+  inline-size: var(--control-height-sm);
+}
+
+.iconOnly.lg {
+  inline-size: var(--control-height-lg);
+}

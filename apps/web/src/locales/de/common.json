@@ -1,0 +1,163 @@
+{
+  "app": {
+    "name": "VoxForge",
+    "tagline": "Lokales Studio für Sprachsynthese und Synchronisation"
+  },
+  "nav": {
+    "landmark": "Hauptbereich",
+    "primary": "Hauptnavigation",
+    "skipToContent": "Zum Inhalt springen",
+    "voices": "Stimmen",
+    "synthesize": "Sprachsynthese",
+    "transcribe": "Transkription",
+    "dub": "Synchronisation",
+    "library": "Bibliothek",
+    "settings": "Einstellungen",
+    "components": "Komponenten",
+    "jobs": "Aufträge"
+  },
+  "backend": {
+    "heading": "Backend",
+    "checking": "Wird geprüft…",
+    "connected": "Verbunden",
+    "unreachable": "Nicht erreichbar",
+    "unreachableHint": "Mit {{command}} starten",
+    "incompatible": "Versionskonflikt",
+    "incompatibleDetail": "Diese Oberfläche erwartet Backend {{expected}}, das Backend meldet jedoch {{actual}}.",
+    "version": "Version",
+    "python": "Python",
+    "platform": "Plattform",
+    "dataDir": "Datenverzeichnis",
+    "uptime": "Laufzeit",
+    "uptimeSeconds_one": "{{count}} Sekunde",
+    "uptimeSeconds_other": "{{count}} Sekunden"
+  },
+  "theme": {
+    "label": "Erscheinungsbild",
+    "dark": "Dunkel",
+    "light": "Hell",
+    "system": "System"
+  },
+  "locale": {
+    "label": "Sprache"
+  },
+  "empty": {
+    "comingIn": "Kommt in {{milestone}}",
+    "voices": "Stimmprofile, jedes mit dokumentierter Einwilligung.",
+    "synthesize": "Text eingeben, Stimme wählen, anhören.",
+    "transcribe": "Audio in Text umwandeln, mit Zeitangaben pro Wort.",
+    "dub": "Ein Video übersetzen und neu vertonen, ohne das Timing zu verändern.",
+    "library": "Langformprojekte: Bücher, Geschichten, Podcasts.",
+    "settings": "Engines, Modelle, Speicher und Datenschutz.",
+    "jobs": "Lang laufende Arbeit erscheint hier mit Schritten und Fortschritt."
+  },
+  "gallery": {
+    "title": "Komponentenkatalog",
+    "description": "Jede Grundkomponente in jedem Zustand. Diese Seite ist die Grundlage der Barrierefreiheitsprüfung.",
+    "stateCount_one": "{{count}} Zustand",
+    "stateCount_other": "{{count}} Zustände"
+  },
+  "action": {
+    "retry": "Erneut versuchen",
+    "close": "Schließen",
+    "cancel": "Abbrechen",
+    "confirm": "Bestätigen",
+    "save": "Speichern",
+    "delete": "Löschen",
+    "more": "Weitere Aktionen"
+  },
+  "common": {
+    "loading": "Wird geladen…",
+    "yes": "Ja",
+    "no": "Nein"
+  },
+  "consent": {
+    "own_voice": "Meine eigene Stimme",
+    "documented_consent": "Dokumentierte Einwilligung",
+    "synthetic": "Synthetisch",
+    "licensed": "Lizenziert"
+  },
+  "voices": {
+    "name": "Name",
+    "voice": "Stimme",
+    "consent": "Einwilligung",
+    "reference": "Nachweis",
+    "caption": "Stimmprofile und ihre Herkunft",
+    "create": "Neue Stimme",
+    "empty": "Noch keine Stimmen.",
+    "createHint": "Zu jeder Stimme wird festgehalten, woher sie stammt. Diese Angabe wird gespeichert und erscheint in jedem Export.",
+    "voiceHint": "Welches installierte Modell spricht.",
+    "notInstalled": "nicht installiert",
+    "consentHint": "Wie das Nutzungsrecht an dieser Stimme begründet wurde.",
+    "referenceHint": "Welches Dokument — eine unterzeichnete Freigabe, eine Lizenz.",
+    "referenceRequired": "Für diese Einwilligungsart ist ein Nachweis erforderlich."
+  },
+  "synthesize": {
+    "compose": "Verfassen",
+    "voice": "Stimme",
+    "text": "Text",
+    "textHint": "Längerer Text wird in Sätze zerlegt und satzweise ausgegeben.",
+    "generate": "Erzeugen",
+    "takes": "Aufnahmen",
+    "noTakes": "Noch nichts erzeugt.",
+    "star": "Merken",
+    "starred": "Gemerkt",
+    "marked": "Mit Wasserzeichen",
+    "unmarked": "Ohne Wasserzeichen",
+    "needsVoice": "Legen Sie zuerst ein Stimmprofil an.",
+    "watermarkNote": "Erzeugtes Audio enthält ein unhörbares Herkunftswasserzeichen.",
+    "takeCount_one": "{{count}} Aufnahme",
+    "takeCount_other": "{{count}} Aufnahmen"
+  },
+  "settings": {
+    "models": "Modelle",
+    "model": "Modell",
+    "size": "Größe",
+    "license": "Lizenz",
+    "installed": "Installiert",
+    "modelsCaption": "Verfügbare Modelle und ihre Lizenzen"
+  },
+  "detect": {
+    "title": "Datei prüfen",
+    "file": "Audiodatei",
+    "description": "Ziehen Sie eine WAV-Datei hierher, um zu prüfen, ob VoxForge sie erzeugt hat.",
+    "checking": "Wird geprüft…",
+    "found": "Wasserzeichen gefunden",
+    "notFound": "Kein Wasserzeichen gefunden",
+    "inconclusive": "Nicht eindeutig",
+    "confidence": "Konfidenz {{confidence}} bei einem Schwellenwert von {{threshold}}.",
+    "caveat": "Geprüft wird ausschließlich das Wasserzeichen von VoxForge. Sein Fehlen beweist nicht, dass das Audio nicht erzeugt wurde — weder von diesem noch von einem anderen Werkzeug."
+  },
+  "dictate": {
+    "title": "Diktieren",
+    "start": "Diktat starten",
+    "stop": "Beenden",
+    "recording": "Mikrofon aktiv",
+    "copy": "Kopieren",
+    "hint": "Starten und sprechen. Der Text festigt sich, sobald das Modell mehr Kontext hat; der graue Rest ist noch vorläufig."
+  },
+  "transcribe": {
+    "saved": "Transkripte",
+    "none": "Noch nichts transkribiert.",
+    "suspect_one": "{{count}} Abschnitt könnte erfunden sein",
+    "suspect_other": "{{count}} Abschnitte könnten erfunden sein",
+    "subtitleCaveat": "SRT und VTT sind hier gültige Untertiteldateien, aber Zeilenlänge und Lesegeschwindigkeit werden erst ab M5 geprüft."
+  },
+  "jobs": {
+    "caption": "Wartende und aktuelle Aufträge",
+    "kind": "Auftrag",
+    "state": "Status",
+    "progress": "Fortschritt",
+    "overall": "Gesamtfortschritt",
+    "empty": "Noch keine Aufträge.",
+    "selectOne": "Wählen Sie einen Auftrag, um Schritte und Verlauf zu sehen.",
+    "states": {
+      "queued": "In Warteschlange",
+      "running": "Läuft",
+      "cancelling": "Wird beendet",
+      "succeeded": "Erfolgreich",
+      "failed": "Fehlgeschlagen",
+      "cancelled": "Abgebrochen"
+    }
+  }
+}

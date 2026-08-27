@@ -1,0 +1,63 @@
+.wrapper {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  inline-size: 100%;
+}
+
+.slider {
+  appearance: none;
+  flex: 1;
+  block-size: var(--space-4);
+  background: transparent;
+  cursor: pointer;
+}
+
+.slider:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/*
+ * Track and thumb need vendor-specific selectors, and browsers drop the whole
+ * rule if one selector in a list is unrecognised -- so these cannot be
+ * combined into a single selector list.
+ */
+.slider::-webkit-slider-runnable-track {
+  block-size: var(--space-2);
+  background-color: var(--surface-inset);
+  border-radius: var(--radius-full);
+}
+
+.slider::-moz-range-track {
+  block-size: var(--space-2);
+  background-color: var(--surface-inset);
+  border-radius: var(--radius-full);
+}
+
+.slider::-webkit-slider-thumb {
+  appearance: none;
+  inline-size: var(--space-5);
+  block-size: var(--space-5);
+  margin-block-start: calc((var(--space-2) - var(--space-5)) / 2);
+  background-color: var(--accent);
+  border: var(--border-width-thick) solid var(--surface-raised);
+  border-radius: var(--radius-full);
+}
+
+.slider::-moz-range-thumb {
+  inline-size: var(--space-5);
+  block-size: var(--space-5);
+  background-color: var(--accent);
+  border: var(--border-width-thick) solid var(--surface-raised);
+  border-radius: var(--radius-full);
+}
+
+.value {
+  flex: none;
+  min-inline-size: 6ch;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  text-align: end;
+}

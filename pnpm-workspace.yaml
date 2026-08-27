@@ -1,0 +1,9 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# pnpm 10 blocks dependency build scripts by default, which is the right
+# default. esbuild is allowlisted because its postinstall links the platform
+# binary that Vite and Vitest execute -- without it neither can run.
+onlyBuiltDependencies:
+  - esbuild

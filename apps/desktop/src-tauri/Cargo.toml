@@ -1,0 +1,33 @@
+[package]
+name = "voxforge-desktop"
+description = "VoxForge desktop shell."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lib]
+# Named distinctly from the binary so the same code is reachable from mobile
+# targets later, which is the layout Tauri v2 expects.
+name = "voxforge_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri-plugin-global-shortcut = "2.3.2"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# doc_markdown fires on every CamelCase word in prose. These docs name VoxForge,
+# Tauri, and Python as ordinary nouns; backticking them reads worse, not better.
+doc_markdown = "allow"

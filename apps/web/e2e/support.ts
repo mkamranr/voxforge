@@ -1,0 +1,36 @@
+import type { Page } from "@playwright/test";
+
+import type { Locale } from "../src/i18n/locales";
+import type { ThemePreference } from "../src/theme/theme";
+
+export const LOCALE_STORAGE_KEY = "voxforge.locale";
+export const THEME_STORAGE_KEY = "voxforge.theme";
+
+/**
+ * Open a route with a theme and locale already chosen.
+ *
+ * Written to localStorage before the app boots rather than clicked through the
+ * UI. Driving the controls would make every audit depend on the controls
+ * working, so one broken Segmented would fail every accessibility test with a
+ * misleading message.
+ */
+export async function visit(
+  page: Page,
+  path: string,
+  { theme = "dark", locale = "en" }: { theme?: ThemePreference; locale?: Locale } = {},
+): Promise<void> {
+  await page.addInitScript(
+    (entries: readonly (readonly [string, string])[]) => {
+      for (const [key, value] of entries) window.localStorage.setItem(key, value);
+    },
+    [
+      [THEME_STORAGE_KEY, theme],
+      [LOCALE_STORAGE_KEY, locale],
+    ] as const,
+  );
+
+  await page.goto(`/#${path}`);
+  // The shell renders the main landmark on every route, so this is the
+  // earliest point at which the page is meaningfully ready.
+  await page.getByRole("main").waitFor();
+}

@@ -1,0 +1,35 @@
+.wrapper {
+  position: relative;
+  display: inline-flex;
+}
+
+.trigger {
+  display: inline-flex;
+}
+
+.tooltip {
+  position: absolute;
+  inset-block-end: calc(100% + var(--space-3));
+  inset-inline-start: 50%;
+  z-index: var(--z-tooltip);
+  max-inline-size: 18rem;
+  padding-inline: var(--space-4);
+  padding-block: var(--space-3);
+  color: var(--text-primary);
+  background-color: var(--surface-overlay);
+  border: var(--border-width) solid var(--border-default);
+  border-radius: var(--radius-2);
+  box-shadow: var(--shadow-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  /* transform rather than a physical offset, so it centres in both directions. */
+  transform: translateX(-50%);
+}
+
+/*
+ * The tooltip is positioned relative to the trigger, but translateX is a
+ * physical transform: in RTL the anchor point mirrors, so the sign flips.
+ */
+:global([dir="rtl"]) .tooltip {
+  transform: translateX(50%);
+}

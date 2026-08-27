@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = ["apps/desktop/src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/voxforge/voxforge"
+rust-version = "1.77.2"
+
+[profile.dev]
+# The shell is thin; the cost here is dependency compilation, not our code.
+incremental = true
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

@@ -1,0 +1,179 @@
+{
+  "app": {
+    "name": "VoxForge",
+    "tagline": "استوديو محلي لتوليد الأصوات والدبلجة"
+  },
+  "nav": {
+    "landmark": "المحتوى الرئيسي",
+    "primary": "التنقل الرئيسي",
+    "skipToContent": "تخطٍ إلى المحتوى",
+    "voices": "الأصوات",
+    "synthesize": "توليد الكلام",
+    "transcribe": "تفريغ نصي",
+    "dub": "الدبلجة",
+    "library": "المكتبة",
+    "settings": "الإعدادات",
+    "components": "المكوّنات",
+    "jobs": "المهام"
+  },
+  "backend": {
+    "heading": "الخادم الخلفي",
+    "checking": "جارٍ التحقق…",
+    "connected": "متصل",
+    "unreachable": "غير متاح",
+    "unreachableHint": "شغّله باستخدام {{command}}",
+    "incompatible": "عدم تطابق الإصدار",
+    "incompatibleDetail": "تتوقع هذه الواجهة الإصدار {{expected}} من الخادم، لكن الخادم يُبلغ عن {{actual}}.",
+    "version": "الإصدار",
+    "python": "بايثون",
+    "platform": "المنصة",
+    "dataDir": "مجلد البيانات",
+    "uptime": "مدة التشغيل",
+    "uptimeSeconds_zero": "أقل من ثانية",
+    "uptimeSeconds_one": "ثانية واحدة",
+    "uptimeSeconds_two": "ثانيتان",
+    "uptimeSeconds_few": "{{count}} ثوانٍ",
+    "uptimeSeconds_many": "{{count}} ثانية",
+    "uptimeSeconds_other": "{{count}} ثانية"
+  },
+  "theme": {
+    "label": "المظهر",
+    "dark": "داكن",
+    "light": "فاتح",
+    "system": "النظام"
+  },
+  "locale": {
+    "label": "اللغة"
+  },
+  "empty": {
+    "comingIn": "قادم في {{milestone}}",
+    "voices": "ملفات صوتية، مع سجل موافقة لكل ملف.",
+    "synthesize": "اكتب نصًا، اختر صوتًا، واستمع إليه.",
+    "transcribe": "حوّل الصوت إلى نص، مع توقيت لكل كلمة.",
+    "dub": "ترجم الفيديو وأعد تسجيله صوتيًا مع الحفاظ على التوقيت الأصلي.",
+    "library": "المشاريع الطويلة: الكتب والقصص والبودكاست.",
+    "settings": "المحركات والنماذج والتخزين والخصوصية.",
+    "jobs": "تظهر هنا المهام الطويلة مع مراحلها وتقدمها."
+  },
+  "gallery": {
+    "title": "معرض المكوّنات",
+    "description": "كل مكوّن أساسي في كل حالاته. هذه الصفحة هي ما يجري عليه تدقيق إمكانية الوصول.",
+    "stateCount_zero": "لا حالات",
+    "stateCount_one": "حالة واحدة",
+    "stateCount_two": "حالتان",
+    "stateCount_few": "{{count}} حالات",
+    "stateCount_many": "{{count}} حالة",
+    "stateCount_other": "{{count}} حالة"
+  },
+  "action": {
+    "retry": "إعادة المحاولة",
+    "close": "إغلاق",
+    "cancel": "إلغاء",
+    "confirm": "تأكيد",
+    "save": "حفظ",
+    "delete": "حذف",
+    "more": "إجراءات أخرى"
+  },
+  "common": {
+    "loading": "جارٍ التحميل…",
+    "yes": "نعم",
+    "no": "لا"
+  },
+  "consent": {
+    "own_voice": "صوتي أنا",
+    "documented_consent": "موافقة موثّقة",
+    "synthetic": "صوت اصطناعي",
+    "licensed": "مرخّص"
+  },
+  "voices": {
+    "name": "الاسم",
+    "voice": "الصوت",
+    "consent": "الموافقة",
+    "reference": "المرجع",
+    "caption": "ملفات الأصوات ومصدر كل منها",
+    "create": "صوت جديد",
+    "empty": "لا توجد أصوات بعد.",
+    "createHint": "يُسجَّل لكل صوت مصدره. تُحفظ هذه المعلومة مع الملف وتظهر في كل تصدير.",
+    "voiceHint": "أي نموذج مثبّت سيتحدث.",
+    "notInstalled": "غير مثبّت",
+    "consentHint": "كيف ثبت حق استخدام هذا الصوت.",
+    "referenceHint": "أي مستند — إذن موقّع أو ترخيص.",
+    "referenceRequired": "المرجع مطلوب لهذا النوع من الموافقة."
+  },
+  "synthesize": {
+    "compose": "التحرير",
+    "voice": "الصوت",
+    "text": "النص",
+    "textHint": "يُقسَّم النص الطويل إلى جمل ويُبثّ كل منها فور اكتماله.",
+    "generate": "توليد",
+    "takes": "التسجيلات",
+    "noTakes": "لم يُولَّد شيء بعد.",
+    "star": "تمييز",
+    "starred": "مميّز",
+    "marked": "يحمل علامة مائية",
+    "unmarked": "بلا علامة مائية",
+    "needsVoice": "أنشئ ملف صوت أولًا.",
+    "watermarkNote": "يحمل الصوت المولَّد علامة مائية غير مسموعة تدل على مصدره.",
+    "takeCount_zero": "لا تسجيلات",
+    "takeCount_one": "تسجيل واحد",
+    "takeCount_two": "تسجيلان",
+    "takeCount_few": "{{count}} تسجيلات",
+    "takeCount_many": "{{count}} تسجيلًا",
+    "takeCount_other": "{{count}} تسجيل"
+  },
+  "settings": {
+    "models": "النماذج",
+    "model": "النموذج",
+    "size": "الحجم",
+    "license": "الترخيص",
+    "installed": "مثبّت",
+    "modelsCaption": "النماذج المتاحة للتنزيل وتراخيصها"
+  },
+  "detect": {
+    "title": "فحص ملف",
+    "file": "ملف صوتي",
+    "description": "أضف أي ملف WAV للتحقق مما إذا كان VoxForge قد ولّده.",
+    "checking": "جارٍ الفحص…",
+    "found": "عُثر على العلامة المائية",
+    "notFound": "لم يُعثر على علامة مائية",
+    "inconclusive": "غير حاسم",
+    "confidence": "درجة الثقة {{confidence}} مقابل عتبة {{threshold}}.",
+    "caveat": "يفحص هذا العلامة المائية الخاصة بـ VoxForge فقط. غيابها لا يثبت أن الصوت لم يُولَّد، سواء بهذه الأداة أو بغيرها."
+  },
+  "dictate": {
+    "title": "الإملاء",
+    "start": "بدء الإملاء",
+    "stop": "إيقاف",
+    "recording": "الميكروفون يعمل",
+    "copy": "نسخ",
+    "hint": "ابدأ وتحدّث. يستقر النص كلما ازداد السياق لدى النموذج؛ والجزء الرمادي ما زال مؤقتًا."
+  },
+  "transcribe": {
+    "saved": "التفريغات",
+    "none": "لم يُفرَّغ شيء بعد.",
+    "suspect_zero": "لا مقاطع مشكوك فيها",
+    "suspect_one": "مقطع واحد قد يكون مُختلقًا",
+    "suspect_two": "مقطعان قد يكونان مُختلقين",
+    "suspect_few": "{{count}} مقاطع قد تكون مُختلقة",
+    "suspect_many": "{{count}} مقطعًا قد تكون مُختلقة",
+    "suspect_other": "{{count}} مقطع قد يكون مُختلقًا",
+    "subtitleCaveat": "ملفا SRT وVTT هنا صالحان، لكن طول السطر وسرعة القراءة لا يُفرضان حتى المرحلة M5."
+  },
+  "jobs": {
+    "caption": "المهام في الانتظار والمهام الأخيرة",
+    "kind": "المهمة",
+    "state": "الحالة",
+    "progress": "التقدم",
+    "overall": "التقدم الإجمالي",
+    "empty": "لا توجد مهام بعد.",
+    "selectOne": "اختر مهمة لعرض مراحلها وسجلها.",
+    "states": {
+      "queued": "في الانتظار",
+      "running": "قيد التنفيذ",
+      "cancelling": "جارٍ الإيقاف",
+      "succeeded": "نجحت",
+      "failed": "فشلت",
+      "cancelled": "أُلغيت"
+    }
+  }
+}

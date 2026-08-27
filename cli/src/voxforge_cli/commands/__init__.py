@@ -1,0 +1,25 @@
+"""Command implementations.
+
+Kept apart from argument parsing so each command is a plain function over
+parsed values, testable without building a parser or a process. Grouped by what
+the command does -- speech out, speech in, library management -- after the
+single module crossed spec rule 4's 400-line limit.
+"""
+
+from voxforge_cli.commands._context import Context, engine_manifest, repo_root
+from voxforge_cli.commands.asr import cmd_detect, cmd_transcribe
+from voxforge_cli.commands.jobs import cmd_jobs
+from voxforge_cli.commands.library import cmd_models, cmd_voices
+from voxforge_cli.commands.speech import cmd_say
+
+__all__ = [
+    "Context",
+    "cmd_detect",
+    "cmd_jobs",
+    "cmd_models",
+    "cmd_say",
+    "cmd_transcribe",
+    "cmd_voices",
+    "engine_manifest",
+    "repo_root",
+]

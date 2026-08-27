@@ -1,0 +1,68 @@
+.wrapper {
+  position: relative;
+  display: inline-flex;
+}
+
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding-inline: var(--space-4);
+  block-size: var(--control-height-md);
+  color: var(--text-primary);
+  background-color: var(--control-bg);
+  border: var(--border-width) solid var(--control-border);
+  border-radius: var(--radius-2);
+  font-size: var(--text-md);
+  cursor: pointer;
+}
+
+.trigger:hover {
+  background-color: var(--control-bg-hover);
+}
+
+.menu {
+  position: absolute;
+  /* Logical, so the menu hangs from the correct edge in Arabic. */
+  inset-inline-start: 0;
+  inset-block-start: calc(var(--control-height-md) + var(--space-2));
+  z-index: var(--z-overlay);
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 12rem;
+  padding-block: var(--space-2);
+  background-color: var(--surface-overlay);
+  border: var(--border-width) solid var(--border-default);
+  border-radius: var(--radius-3);
+  box-shadow: var(--shadow-2);
+}
+
+.item {
+  padding-inline: var(--space-5);
+  padding-block: var(--space-3);
+  color: var(--text-primary);
+  font-size: var(--text-md);
+  text-align: start;
+  background: none;
+  border: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.item:hover:not(:disabled) {
+  background-color: var(--surface-hover);
+}
+
+.item:disabled {
+  color: var(--text-disabled);
+  cursor: not-allowed;
+}
+
+.destructive {
+  color: var(--danger-text);
+}
+
+.destructive:hover:not(:disabled) {
+  background-color: var(--danger-subtle);
+}

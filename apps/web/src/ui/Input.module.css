@@ -1,0 +1,52 @@
+.input {
+  padding-inline: var(--space-4);
+  block-size: var(--control-height-md);
+  color: var(--text-primary);
+  background-color: var(--control-bg);
+  border: var(--border-width) solid var(--control-border);
+  border-radius: var(--radius-2);
+  font-size: var(--text-md);
+  transition:
+    border-color var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard);
+}
+
+.input::placeholder {
+  color: var(--text-muted);
+}
+
+.input:hover:not(:disabled) {
+  border-color: var(--control-border-hover);
+}
+
+.input:disabled {
+  color: var(--text-disabled);
+  background-color: var(--surface-inset);
+  cursor: not-allowed;
+}
+
+/*
+ * Invalid state is signalled by border colour *and* by the error text the
+ * Field renders. Colour alone would fail gap G9.
+ */
+.input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.sm {
+  block-size: var(--control-height-sm);
+  font-size: var(--text-sm);
+}
+
+.lg {
+  block-size: var(--control-height-lg);
+  font-size: var(--text-lg);
+}
+
+.md {
+  block-size: var(--control-height-md);
+}
+
+.block {
+  inline-size: 100%;
+}
