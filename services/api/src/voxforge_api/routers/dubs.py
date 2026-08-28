@@ -28,11 +28,17 @@ from voxforge_api.schemas.dubs import (
     DubSummary,
     SegmentEdit,
     SegmentRead,
+    ViolationRead,
 )
 from voxforge_core.db.base import session_scope
 from voxforge_core.db.models import Dub, DubSegment
 from voxforge_core.dubbing.export import to_dual_srt, to_srt, to_vtt
-from voxforge_core.dubbing.subtitles import TimedText
+from voxforge_core.dubbing.subtitles import (
+    SubtitleRules,
+    TimedText,
+    lint,
+    wrap_lines,
+)
 from voxforge_core.jobs.kinds import dub as dub_kind
 from voxforge_core.jobs.records import StageSpec
 
@@ -48,7 +54,18 @@ def _final_text(segment: DubSegment) -> str:
     return segment.adapted_text or segment.literal_text or segment.source_text
 
 
+#: One shared rule set. Per-project rules are an M6 concern -- children's
+#: content uses a lower reading rate -- and inventing the setting now would
+#: mean guessing where it lives.
+_RULES = SubtitleRules()
+
+
 def _segment_read(segment: DubSegment) -> SegmentRead:
+    text = _final_text(segment)
+    lines = wrap_lines(text, _RULES)
+    displayed = TimedText(
+        "\n".join(lines), segment.start_seconds, segment.end_seconds
+    )
     return SegmentRead(
         index=segment.index,
         start_seconds=segment.start_seconds,
@@ -59,7 +76,12 @@ def _segment_read(segment: DubSegment) -> SegmentRead:
         adapted_text=segment.adapted_text,
         speaker=segment.speaker,
         edited=segment.edited,
-        text=_final_text(segment),
+        text=text,
+        lines=lines,
+        violations=[
+            ViolationRead(code=str(v.code), detail=v.detail)
+            for v in lint(displayed, _RULES)
+        ],
     )
 
 

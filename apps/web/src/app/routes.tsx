@@ -1,6 +1,7 @@
 import { Navigate, createHashRouter } from "react-router";
 
 import { DictationOverlay } from "@/routes/DictationOverlay";
+import { Dub } from "@/routes/Dub";
 import { Gallery } from "@/routes/Gallery";
 import { Jobs } from "@/routes/Jobs";
 import { SectionPage } from "@/routes/SectionPage";
@@ -20,12 +21,13 @@ import { DEFAULT_PATH, SECTIONS } from "./navigation";
  * desktop app while working perfectly in the dev server -- a bug that only
  * appears after packaging. Hash routing has no such asymmetry.
  */
-/** Sections with a real screen behind them, as of M4. */
+/** Sections with a real screen behind them, as of M5. */
 const BUILT: Record<string, React.JSX.Element | undefined> = {
   voices: <Voices />,
   synthesize: <Synthesize />,
   transcribe: <Transcribe />,
   jobs: <Jobs />,
+  dub: <Dub />,
   settings: <Settings />,
 };
 

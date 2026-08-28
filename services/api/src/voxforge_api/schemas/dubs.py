@@ -13,6 +13,7 @@ __all__ = [
     "DubSummary",
     "SegmentEdit",
     "SegmentRead",
+    "ViolationRead",
 ]
 
 
@@ -44,6 +45,13 @@ class SegmentEdit(BaseModel):
         return value
 
 
+class ViolationRead(BaseModel):
+    """One broken subtitle rule, with the measurement that broke it."""
+
+    code: str
+    detail: str
+
+
 class SegmentRead(BaseModel):
     """One line of a dub, at whatever stage the pipeline has reached."""
 
@@ -62,6 +70,11 @@ class SegmentRead(BaseModel):
     #: What would be synthesized: the adapted text, else the literal, else the
     #: source. Resolved here so every client agrees on it.
     text: str
+    #: ``text`` wrapped for display. Computed rather than stored, so the rules
+    #: live in one place and a stored copy cannot go stale against them.
+    lines: list[str]
+    #: Netflix-rule violations of the wrapped text, for the lint panel.
+    violations: list[ViolationRead]
 
 
 class DubSummary(BaseModel):

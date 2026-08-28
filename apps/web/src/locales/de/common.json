@@ -159,5 +159,33 @@
       "failed": "Fehlgeschlagen",
       "cancelled": "Abgebrochen"
     }
+  },
+  "dub": {
+    "title": "Synchronisieren",
+    "empty": "Noch keine Synchronisationen. Starten Sie eine, um ein Video zu übersetzen und neu zu vertonen.",
+    "selectOne": "Wählen Sie eine Synchronisation, um ihre Segmente zu prüfen.",
+    "segments": "Segmente",
+    "source": "Quelle",
+    "literal": "Wörtlich",
+    "adapted": "Angepasst",
+    "critique": "Kritik",
+    "critiqueUnavailable": "Kein Prüf-Endpunkt konfiguriert, dieser Durchgang lief nicht.",
+    "noTranslation": "Noch nicht übersetzt.",
+    "edited": "Bearbeitet",
+    "speaker": "Sprecher",
+    "singleSpeakerNotice": "Alle Sprecher werden mit einer Stimme synchronisiert. Mehrere Stimmen folgen später.",
+    "separationOff": "Musik und Effekte des Originals werden ersetzt. Aktivieren Sie die Trennung, um sie zu behalten.",
+    "bedLevel": "Hintergrundpegel",
+    "lint": "Untertitel-Probleme",
+    "lintNone": "Keine Untertitel-Probleme.",
+    "exportSrt": "SRT exportieren",
+    "exportVtt": "VTT exportieren",
+    "exportDual": "Beide Sprachen exportieren",
+    "targetLanguage": "Zielsprache",
+    "sourceLanguage": "Ausgangssprache",
+    "detected": "erkannt",
+    "duration": "Dauer",
+    "saveSegment": "Speichern",
+    "editSegment": "Diese Zeile bearbeiten"
   }
 }

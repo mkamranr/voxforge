@@ -177,3 +177,34 @@ class TestSubtitleExport:
         """A dub mid-pipeline still has subtitles worth seeing."""
         response = client.get(f"/v1/dubs/{seeded_segment}/subtitles")
         assert "Hello there." in response.text
+
+
+class TestLinting:
+    def test_a_segment_carries_its_wrapped_lines(
+        self, client: TestClient, seeded_segment: object
+    ) -> None:
+        body = client.get(f"/v1/dubs/{seeded_segment}").json()
+        assert body["segments"][0]["lines"] == ["Hello there."]
+
+    def test_a_compliant_segment_has_no_violations(
+        self, client: TestClient, seeded_segment: object
+    ) -> None:
+        body = client.get(f"/v1/dubs/{seeded_segment}").json()
+        assert body["segments"][0]["violations"] == []
+
+    def test_violations_are_computed_from_the_current_text(
+        self, client: TestClient, seeded_segment: object
+    ) -> None:
+        """Computed on read, not stored.
+
+        An edit that breaks the reading rate must show up immediately; a
+        stored copy would still describe the text the pipeline produced.
+        """
+        long_line = "x" * 90
+        client.patch(
+            f"/v1/dubs/{seeded_segment}/segments/0",
+            json={"adapted_text": long_line},
+        )
+        body = client.get(f"/v1/dubs/{seeded_segment}").json()
+        codes = {v["code"] for v in body["segments"][0]["violations"]}
+        assert "reading_rate" in codes

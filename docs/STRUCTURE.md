@@ -31,6 +31,7 @@ apps/
     src/i18n/         i18next setup, locale metadata, provider                M1
     src/locales/      en, ar, de catalogs                                     M1
     src/app/          shell, routing, section table                           M1
+    src/routes/dub/   three-column review: segment row, timecode              M5
     e2e/              Playwright: axe, keyboard, layout                       M1
 services/
   api/              FastAPI: routers, schemas, middleware                    M0
