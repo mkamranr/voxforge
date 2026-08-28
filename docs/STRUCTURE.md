@@ -42,6 +42,7 @@ services/
       kinds/            synthesis, transcription, and dub job definitions    M4
     media/            container probing, ffmpeg command lines (ADR-020)      M5
     telemetry/        spans, metrics, JSON logs -- no exporter (ADR-017)     M4
+    translation/      the translate/reflect/adapt chain (ADR-018)            M5
     runtime.py        engine discovery, shared by backend and worker         M4
   engines/          one standalone project per engine, each with its own
                     lockfile and virtualenv -- NOT uv workspace members      M2
