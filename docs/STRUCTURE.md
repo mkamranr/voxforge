@@ -39,6 +39,7 @@ services/
     cleanup/          rules pass, endpoint client, address classifier        M3
     dubbing/          subtitle rules, line wrapping, speech-rate fitting     M5
     jobs/             queue, state machines, checkpoints, event log          M4
+    media/            container probing and stream validation (ADR-020)      M5
       kinds/            what a synthesis or transcription job is made of     M4
     telemetry/        spans, metrics, JSON logs -- no exporter (ADR-017)     M4
     runtime.py        engine discovery, shared by backend and worker         M4
