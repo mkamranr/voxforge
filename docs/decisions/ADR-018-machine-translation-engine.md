@@ -95,3 +95,57 @@ Nothing about §1's guarantee for audio. Under every configuration in M5,
 and returns segment text, exactly as ADR-014's cleanup endpoint does. After
 M5 there are still exactly two paths by which anything leaves this machine,
 both text, both opt-in, both classified and consented under ADR-014.
+
+---
+
+## Amendment (M5) — NLLB is disqualified on licence; Opus-MT, per pair
+
+- **Date:** 2026-08-28
+- **Status:** Accepted, corrects the Tier-0 candidate implied above
+
+The section above set out how translation is structured without naming the
+model. Choosing one required a licence check, and the check disqualified the
+obvious candidate.
+
+**NLLB-200 distilled 600M is CC-BY-NC-4.0.** Non-commercial. That is the same
+category ADR-004 already ruled out for cloning engines, and it cannot sit in
+Tier 0 of a project whose README promises no strings. Verified against the
+model card rather than recalled, per ADR-008's lesson.
+
+**Opus-MT is the Tier-0 `mt` engine**, converted to CTranslate2. Small enough
+to be unremarkable -- tens of megabytes per direction against Whisper's
+hundreds -- and it is a per-pair family, so an installation carries only the
+directions someone actually dubs into.
+
+### The finding that matters more than the choice
+
+**Opus-MT's licence is not uniform across the family.** Two pairs, two answers:
+
+| Model | Licence |
+|---|---|
+| `Helsinki-NLP/opus-mt-en-de` | CC-BY-4.0 |
+| `Helsinki-NLP/opus-mt-en-fr` | Apache-2.0 |
+
+So "Opus-MT is permissively licensed" is not a statement this project may make.
+Each pair is its own artefact with its own terms, and a NOTICE entry asserting
+one licence for the family would be wrong for some of it.
+
+This costs nothing to honour, because the schema already assumes it.
+``ModelSpec.license`` is per model, and its comment already says why: *"Recorded
+per model, not per engine: Piper voices vary by training corpus."* The same
+reasoning holds for a translation family, and the catalog entry for every pair
+carries the licence read from that pair's own card.
+
+**The consequence for NOTICE** is that its translation section is generated
+from what is installed rather than written once. A user who installs three
+language directions may have three different licences, and the file has to say
+so. Attribution under CC-BY is a condition, not a courtesy.
+
+### The cost that was accepted
+
+**One model per direction.** Dubbing English into German and French means two
+installs, and a pair with no published model means that direction is
+unavailable rather than merely worse -- an honest failure, but a failure, where
+a single many-to-many model would have degraded instead. The model manager
+therefore has to resolve a *pair* rather than a name, and the interface has to
+say which directions are installed before a dub is started rather than after.
