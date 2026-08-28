@@ -44,9 +44,9 @@ def asr() -> StubTranscription:
 
 
 @pytest.fixture
-def registry(media: StubMedia, asr: StubTranscription) -> JobRegistry:
+def registry(media: StubMedia, asr: StubTranscription, db: DbEngine) -> JobRegistry:
     built = JobRegistry()
-    built.register(dub.definition(media, asr))  # type: ignore[arg-type]
+    built.register(dub.definition(media, asr, db))  # type: ignore[arg-type]
     return built
 
 

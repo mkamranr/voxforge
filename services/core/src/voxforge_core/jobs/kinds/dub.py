@@ -17,7 +17,12 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy import Engine as DbEngine
+
+from voxforge_core.addressing import content_address
 from voxforge_core.asr.transcription import TranscriptionRequest, TranscriptionService
+from voxforge_core.db.base import session_scope
+from voxforge_core.db.models import Dub, DubSegment
 from voxforge_core.dubbing.segmentation import segment_words
 from voxforge_core.dubbing.subtitles import SubtitleRules, TimedText, lint, wrap_lines
 from voxforge_core.dubbing.transcript import words_from_segments
@@ -60,10 +65,22 @@ def _source_language(context: JobContext) -> str | None:
     return str(forced) if forced else None
 
 
+def _segment_address(text: str, target_language: str) -> str:
+    """What identifies one translated line.
+
+    Source text and target language only -- deliberately not the segment's
+    index. An address that moved when segments shifted would defeat the reuse
+    it exists for, and keying on the source text alone is also exactly the
+    translation memory spec §3 asks for: the same line said twice translates
+    once.
+    """
+    return content_address(text=text, engine_id=KIND, engine_voice_id=target_language)
+
+
 def definition(
-    media: MediaService, transcription: TranscriptionService
+    media: MediaService, transcription: TranscriptionService, db: DbEngine
 ) -> JobDefinition:
-    """A dubbing job backed by ``media`` and ``transcription``."""
+    """A dubbing job backed by ``media``, ``transcription``, and ``db``."""
 
     def ingest(context: JobContext, _previous: Mapping[str, Any]) -> dict[str, Any]:
         """Describe the input, and refuse it now if it cannot be dubbed.
@@ -191,11 +208,60 @@ def definition(
                 }
             )
 
+        dub_id = context.request.get("dub_id")
+        if dub_id:
+            _persist(
+                str(dub_id),
+                rows,
+                str(context.request["target_language"]),
+                previous.get("source_language"),
+            )
+
         context.log(f"{len(rows)} subtitle segment(s)")
         # The raw ASR payload has served its purpose and is large. Carrying it
         # into the job result would store a second copy of every transcript.
         carried = {k: v for k, v in previous.items() if k != "asr_segments"}
         return {**carried, "segments": rows}
+
+    def _persist(
+        dub_id: str,
+        rows: list[dict[str, Any]],
+        target_language: str,
+        source_language: Any,
+    ) -> None:
+        """Write the segments into the dubbing schema.
+
+        Replaces rather than appends. A resumed job re-enters this stage, and
+        appending would double every segment on the second run -- which the
+        unique index constraint would catch, but as a crash rather than as the
+        no-op it should be.
+        """
+        with session_scope(db) as session:
+            project = session.get(Dub, dub_id)
+            if project is None:
+                # The job outlived its project. Not an error worth failing a
+                # finished pipeline over; the result still holds the segments.
+                return
+
+            session.query(DubSegment).filter(DubSegment.dub_id == dub_id).delete(
+                synchronize_session=False
+            )
+
+            if source_language:
+                project.source_language = str(source_language)
+
+            session.add_all(
+                DubSegment(
+                    dub_id=dub_id,
+                    index=int(row["index"]),
+                    start_seconds=float(row["start_s"]),
+                    end_seconds=float(row["end_s"]),
+                    source_text=str(row["text"]),
+                    speaker=str(row["speaker"]),
+                    content_address=_segment_address(str(row["text"]), target_language),
+                )
+                for row in rows
+            )
 
     def _source_address(previous: Mapping[str, Any]) -> str:
         return stage_address(

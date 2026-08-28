@@ -15,7 +15,8 @@ from __future__ import annotations
 import logging
 
 from voxforge_core.jobs.definitions import JobRegistry
-from voxforge_core.jobs.kinds import synthesize, transcribe
+from voxforge_core.jobs.kinds import dub, synthesize, transcribe
+from voxforge_core.media.service import MediaService
 from voxforge_core.runtime import EngineServices
 
 __all__ = ["build_registry"]
@@ -34,7 +35,22 @@ def build_registry(services: EngineServices) -> JobRegistry:
 
     if services.transcription is not None:
         registry.register(transcribe.definition(services.transcription))
+        # Dubbing transcribes, so it lives or dies with the ASR engine.
+        # Registering it without one would turn a missing install into a job
+        # that fails four stages in, which is the failure this module exists
+        # to avoid. It needs no TTS engine yet: stages 1-5 do not synthesize.
+        registry.register(
+            dub.definition(
+                MediaService(services.settings.models_dir),
+                services.transcription,
+                services.db,
+            )
+        )
     else:
-        logger.warning("no ASR engine: %r jobs cannot run here", transcribe.KIND)
+        logger.warning(
+            "no ASR engine: %r and %r jobs cannot run here",
+            transcribe.KIND,
+            dub.KIND,
+        )
 
     return registry
