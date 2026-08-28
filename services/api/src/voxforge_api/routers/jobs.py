@@ -19,7 +19,7 @@ from fastapi.responses import StreamingResponse
 
 from voxforge_api.dependencies import ResourcesDep
 from voxforge_api.schemas.jobs import JobCreate, JobEventRead, JobRead, StageRead
-from voxforge_core.jobs.kinds import synthesize, transcribe
+from voxforge_core.jobs.kinds import dub, synthesize, transcribe
 from voxforge_core.jobs.records import JobRecord, StageSpec
 from voxforge_core.jobs.state import JobState
 
@@ -33,9 +33,13 @@ router = APIRouter(prefix="/v1/jobs", tags=["jobs"])
 #: A tuple per kind rather than importing the definitions, because importing
 #: them would mean constructing the services, which would mean the backend
 #: holding a second set of engine handles for no reason.
+#:
+#: test_job_stage_names.py asserts this copy still matches the originals. It is
+#: a mirror, and a mirror nothing checks is a mirror that drifts.
 STAGE_NAMES: dict[str, tuple[str, ...]] = {
     synthesize.KIND: ("plan", "render", "assemble"),
     transcribe.KIND: ("probe", "transcribe", "cleanup"),
+    dub.KIND: ("ingest", "demux", "transcribe", "segment"),
 }
 
 #: How long the stream waits for a new event before sending a keep-alive. Some
