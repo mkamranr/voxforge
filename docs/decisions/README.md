@@ -28,6 +28,9 @@ what disproved it both survive.
 | [015](ADR-015-worker-process.md) | Jobs run in a separate worker process | M4 | Cost: the process tree becomes three deep |
 | [016](ADR-016-job-store.md) | Job store, event log, content-addressed checkpoints | M4 | Per-item checkpointing goes past what the spec asks |
 | [017](ADR-017-observability.md) | Observability with no exporter | M4 | An absent transport, not a disabled one |
+| [018](ADR-018-machine-translation-engine.md) | Translation is an engine kind; the LLM chain sits on top | M5 | The offline path is complete on its own |
+| [019](ADR-019-separation-and-diarization.md) | Demucs for separation, diarization deferred | M5 | Cost: one voice for every speaker in v1 |
+| [020](ADR-020-ffmpeg-acquisition.md) | ffmpeg fetched into the model cache, LGPL build | M5 | The first binary VoxForge does not build |
 
 ## Writing one
 
