@@ -1,20 +1,20 @@
 """The dub job's first two stages: ingest and demux.
 
-Backed by a stub media service rather than a real ffmpeg. What is under test is
-the staging -- what is refused, how early, and what a resume skips -- and none
-of that needs a binary to answer. The command lines themselves are tested in
+Backed by stubs rather than a real ffmpeg. What is under test is the staging --
+what is refused, how early, and what a resume skips -- and none of that needs a
+binary to answer. The command lines themselves are tested in
 test_media_ffmpeg.py.
 
 Stage 1 exists to fail fast, so most of these assert that something did *not*
-happen: no demux after a bad ingest, no re-probe after a resume.
+happen: no demux after a bad ingest, no probe of a file that is not there.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
+from dub_support import VIDEO, StubMedia, StubTranscription, run, submit
 from sqlalchemy import Engine as DbEngine
 
 from voxforge_core.config import Settings
@@ -22,44 +22,8 @@ from voxforge_core.jobs.definitions import JobRegistry
 from voxforge_core.jobs.kinds import dub
 from voxforge_core.jobs.state import JobState
 from voxforge_core.jobs.store import JobStore
-from voxforge_core.media.probe import (
-    AudioStream,
-    MediaProbe,
-    UnsupportedMedia,
-    VideoStream,
-)
+from voxforge_core.media.probe import MediaProbe, UnsupportedMedia
 from voxforge_core.media.tools import FfmpegUnavailable
-from voxforge_worker.loop import WorkerLoop
-
-AUDIO = AudioStream(
-    index=1, codec="aac", sample_rate_hz=48_000, channels=2, duration_s=600.0
-)
-VIDEO = VideoStream(index=0, codec="h264", width=1920, height=1080, duration_s=600.0)
-
-
-@dataclass
-class StubMedia:
-    """Enough of MediaService for the job to run, and a record of every call."""
-
-    probe_result: MediaProbe = field(
-        default_factory=lambda: MediaProbe(
-            duration_s=600.0, audio=(AUDIO,), video=(VIDEO,)
-        )
-    )
-    probe_error: Exception | None = None
-    probed: list[Path] = field(default_factory=list)
-    demuxed: list[tuple[Path, Path]] = field(default_factory=list)
-
-    def probe(self, source: Path) -> MediaProbe:
-        self.probed.append(source)
-        if self.probe_error is not None:
-            raise self.probe_error
-        return self.probe_result
-
-    def demux(self, source: Path, destination: Path) -> None:
-        self.demuxed.append((source, destination))
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_bytes(b"RIFF" + b"\0" * 64)
 
 
 @pytest.fixture
@@ -75,29 +39,20 @@ def media() -> StubMedia:
 
 
 @pytest.fixture
-def registry(media: StubMedia) -> JobRegistry:
+def asr() -> StubTranscription:
+    return StubTranscription()
+
+
+@pytest.fixture
+def registry(media: StubMedia, asr: StubTranscription) -> JobRegistry:
     built = JobRegistry()
-    built.register(dub.definition(media))  # type: ignore[arg-type]
+    built.register(dub.definition(media, asr))  # type: ignore[arg-type]
     return built
 
 
 @pytest.fixture
 def store(db: DbEngine) -> JobStore:
     return JobStore(db)
-
-
-def submit(
-    store: JobStore, registry: JobRegistry, source: Path, **extra: object
-) -> str:
-    return store.create(
-        dub.KIND,
-        {"source_path": str(source), "target_language": "de", **extra},
-        registry.specs(dub.KIND),
-    )
-
-
-def run(store: JobStore, registry: JobRegistry, settings: Settings) -> None:
-    WorkerLoop(store, registry, settings.data_dir).run_once()
 
 
 class TestTheHappyPath:
@@ -114,7 +69,12 @@ class TestTheHappyPath:
         job = store.get(job_id)
         assert job is not None
         assert job.state is JobState.SUCCEEDED, job.error
-        assert [stage.name for stage in job.stages][:2] == ["ingest", "demux"]
+        assert [stage.name for stage in job.stages] == [
+            "ingest",
+            "demux",
+            "transcribe",
+            "segment",
+        ]
 
     def test_records_what_the_container_holds(
         self,

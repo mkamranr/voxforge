@@ -1,0 +1,114 @@
+"""Stubs and helpers shared by the dub job's tests.
+
+Split out because the two test modules together exceed the 400-line rule, and
+because the stubs are the interesting part: they record every call, so a test
+can assert the expensive stage did *not* run -- which is the claim resume makes
+and the one thing a passing job cannot demonstrate on its own.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from voxforge_core.asr.transcription import TranscriptionRequest, TranscriptionResult
+from voxforge_core.config import Settings
+from voxforge_core.jobs.definitions import JobRegistry
+from voxforge_core.jobs.kinds import dub
+from voxforge_core.jobs.store import JobStore
+from voxforge_core.media.probe import (
+    AudioStream,
+    MediaProbe,
+    VideoStream,
+)
+from voxforge_worker.loop import WorkerLoop
+
+AUDIO = AudioStream(
+    index=1, codec="aac", sample_rate_hz=48_000, channels=2, duration_s=600.0
+)
+VIDEO = VideoStream(index=0, codec="h264", width=1920, height=1080, duration_s=600.0)
+
+
+@dataclass
+class StubMedia:
+    """Enough of MediaService for the job to run, and a record of every call."""
+
+    probe_result: MediaProbe = field(
+        default_factory=lambda: MediaProbe(
+            duration_s=600.0, audio=(AUDIO,), video=(VIDEO,)
+        )
+    )
+    probe_error: Exception | None = None
+    probed: list[Path] = field(default_factory=list)
+    demuxed: list[tuple[Path, Path]] = field(default_factory=list)
+
+    def probe(self, source: Path) -> MediaProbe:
+        self.probed.append(source)
+        if self.probe_error is not None:
+            raise self.probe_error
+        return self.probe_result
+
+    def demux(self, source: Path, destination: Path) -> None:
+        self.demuxed.append((source, destination))
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(b"RIFF" + b"\0" * 64)
+
+
+@dataclass
+class StubTranscription:
+    """Enough of TranscriptionService for the job, and a record of the calls."""
+
+    segments: list[dict[str, object]] = field(
+        default_factory=lambda: [
+            {
+                "index": 0,
+                "start": 0.0,
+                "end": 3.0,
+                "text": "The first sentence ends here. The second one starts now.",
+                "words": [
+                    {"text": word, "start": 0.3 * i, "end": 0.3 * (i + 1)}
+                    for i, word in enumerate(
+                        [
+                            "The",
+                            "first",
+                            "sentence",
+                            "ends",
+                            "here.",
+                            "The",
+                            "second",
+                            "one",
+                            "starts",
+                            "now.",
+                        ]
+                    )
+                ],
+            }
+        ]
+    )
+    language: str = "en"
+    calls: list[TranscriptionRequest] = field(default_factory=list)
+
+    def transcribe(self, request: TranscriptionRequest) -> TranscriptionResult:
+        self.calls.append(request)
+        return TranscriptionResult(
+            transcript_id=None,
+            text=" ".join(str(s["text"]) for s in self.segments),
+            language=self.language,
+            language_probability=0.99,
+            duration_seconds=3.0,
+            segments=self.segments,
+        )
+
+
+def submit(
+    store: JobStore, registry: JobRegistry, source: Path, **extra: object
+) -> str:
+    return store.create(
+        dub.KIND,
+        {"source_path": str(source), "target_language": "de", **extra},
+        registry.specs(dub.KIND),
+    )
+
+
+def run(store: JobStore, registry: JobRegistry, settings: Settings) -> None:
+    WorkerLoop(store, registry, settings.data_dir).run_once()
