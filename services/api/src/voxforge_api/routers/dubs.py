@@ -63,9 +63,7 @@ _RULES = SubtitleRules()
 def _segment_read(segment: DubSegment) -> SegmentRead:
     text = _final_text(segment)
     lines = wrap_lines(text, _RULES)
-    displayed = TimedText(
-        "\n".join(lines), segment.start_seconds, segment.end_seconds
-    )
+    displayed = TimedText("\n".join(lines), segment.start_seconds, segment.end_seconds)
     return SegmentRead(
         index=segment.index,
         start_seconds=segment.start_seconds,

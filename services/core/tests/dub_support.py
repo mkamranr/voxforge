@@ -112,3 +112,15 @@ def submit(
 
 def run(store: JobStore, registry: JobRegistry, settings: Settings) -> None:
     WorkerLoop(store, registry, settings.data_dir).run_once()
+
+
+@dataclass
+class StubTranslator:
+    """A local MT engine that prefixes rather than translates."""
+
+    prefix: str = "DE:"
+    calls: list[tuple[str, str | None, str]] = field(default_factory=list)
+
+    def translate(self, text: str, source: str | None, target: str) -> str:
+        self.calls.append((text, source, target))
+        return f"{self.prefix} {text}"

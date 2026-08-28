@@ -13,7 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from dub_support import StubMedia, StubTranscription, run, submit
+from dub_support import StubMedia, StubTranscription, StubTranslator, run, submit
 from sqlalchemy import Engine as DbEngine
 
 from voxforge_core.config import Settings
@@ -45,7 +45,16 @@ def asr() -> StubTranscription:
 @pytest.fixture
 def registry(media: StubMedia, asr: StubTranscription, db: DbEngine) -> JobRegistry:
     built = JobRegistry()
-    built.register(dub.definition(media, asr, db))  # type: ignore[arg-type]
+    built.register(
+        dub.definition(
+            dub.DubServices(
+                media=media,  # type: ignore[arg-type]
+                transcription=asr,  # type: ignore[arg-type]
+                db=db,
+                translator=StubTranslator(),
+            )
+        )
+    )
     return built
 
 

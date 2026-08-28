@@ -33,7 +33,7 @@ def _definitions() -> dict[str, JobDefinition]:
     return {
         synthesize.KIND: synthesize.definition(nothing),
         transcribe.KIND: transcribe.definition(nothing),
-        dub.KIND: dub.definition(nothing, nothing, nothing),
+        dub.KIND: dub.definition(dub.DubServices(nothing, nothing, nothing)),
     }
 
 

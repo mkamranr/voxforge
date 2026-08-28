@@ -14,16 +14,15 @@ no room for that.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import Engine as DbEngine
 
-from voxforge_core.addressing import content_address
 from voxforge_core.asr.transcription import TranscriptionRequest, TranscriptionService
-from voxforge_core.db.base import session_scope
-from voxforge_core.db.models import Dub, DubSegment
 from voxforge_core.dubbing.segmentation import segment_words
+from voxforge_core.dubbing.store import save_segments
 from voxforge_core.dubbing.subtitles import SubtitleRules, TimedText, lint, wrap_lines
 from voxforge_core.dubbing.transcript import words_from_segments
 from voxforge_core.jobs.checkpoints import stage_address
@@ -34,6 +33,7 @@ from voxforge_core.jobs.definitions import (
 )
 from voxforge_core.media.probe import UnsupportedMedia, validate_for_dubbing
 from voxforge_core.media.service import MediaService
+from voxforge_core.translation.chain import Reviewer, Translator, translate_segment
 
 __all__ = ["KIND", "definition"]
 
@@ -42,6 +42,9 @@ KIND = "dub"
 #: Every segment is attributed to one speaker until M6 adds diarization.
 #: ADR-019 requires the field to exist from M5 so M6 migrates no projects.
 SOLE_SPEAKER = "speaker-1"
+
+#: The subtitle rules this pipeline enforces. Per-project rules are M6.
+_RULES = SubtitleRules()
 
 
 def _source_path(context: JobContext) -> Path:
@@ -65,22 +68,28 @@ def _source_language(context: JobContext) -> str | None:
     return str(forced) if forced else None
 
 
-def _segment_address(text: str, target_language: str) -> str:
-    """What identifies one translated line.
+@dataclass(frozen=True, slots=True)
+class DubServices:
+    """What a dub job needs to run.
 
-    Source text and target language only -- deliberately not the segment's
-    index. An address that moved when segments shifted would defeat the reuse
-    it exists for, and keying on the source text alone is also exactly the
-    translation memory spec §3 asks for: the same line said twice translates
-    once.
+    A bundle rather than five positional arguments: the list grew once per
+    stage, and each growth touched every call site and every test.
     """
-    return content_address(text=text, engine_id=KIND, engine_voice_id=target_language)
+
+    media: MediaService
+    transcription: TranscriptionService
+    db: DbEngine
+    #: None when no MT engine is installed here. The translate stage reports
+    #: that as a setup problem rather than failing with a traceback.
+    translator: Translator | None = None
+    #: The optional endpoint behind ADR-018's reflect/adapt chain.
+    reviewer: Reviewer | None = None
 
 
-def definition(
-    media: MediaService, transcription: TranscriptionService, db: DbEngine
-) -> JobDefinition:
-    """A dubbing job backed by ``media``, ``transcription``, and ``db``."""
+def definition(services: DubServices) -> JobDefinition:
+    """A dubbing job backed by ``services``."""
+    media = services.media
+    transcription = services.transcription
 
     def ingest(context: JobContext, _previous: Mapping[str, Any]) -> dict[str, Any]:
         """Describe the input, and refuse it now if it cannot be dubbed.
@@ -177,7 +186,7 @@ def definition(
         the sentence. It runs again after translation, since a segment can be
         compliant in its source language and not in its target.
         """
-        rules = SubtitleRules()
+        rules = _RULES
         words = words_from_segments(previous.get("asr_segments", []))
         timed = segment_words(words, rules)
 
@@ -199,6 +208,7 @@ def definition(
                     "start_s": piece.start_s,
                     "end_s": piece.end_s,
                     "text": piece.text,
+                    "source_text": piece.text,
                     "lines": lines,
                     "speaker": SOLE_SPEAKER,
                     "violations": [
@@ -208,60 +218,85 @@ def definition(
                 }
             )
 
-        dub_id = context.request.get("dub_id")
-        if dub_id:
-            _persist(
-                str(dub_id),
-                rows,
-                str(context.request["target_language"]),
-                previous.get("source_language"),
-            )
-
+        _save(context, rows, previous.get("source_language"))
         context.log(f"{len(rows)} subtitle segment(s)")
         # The raw ASR payload has served its purpose and is large. Carrying it
         # into the job result would store a second copy of every transcript.
         carried = {k: v for k, v in previous.items() if k != "asr_segments"}
         return {**carried, "segments": rows}
 
-    def _persist(
-        dub_id: str,
-        rows: list[dict[str, Any]],
-        target_language: str,
-        source_language: Any,
+    def _save(
+        context: JobContext, rows: list[dict[str, Any]], source_language: Any
     ) -> None:
-        """Write the segments into the dubbing schema.
+        """Persist to the project, when the job has one.
 
-        Replaces rather than appends. A resumed job re-enters this stage, and
-        appending would double every segment on the second run -- which the
-        unique index constraint would catch, but as a crash rather than as the
-        no-op it should be.
+        The CLI submits dubs with no project row behind them; the pipeline
+        does not need one to run.
         """
-        with session_scope(db) as session:
-            project = session.get(Dub, dub_id)
-            if project is None:
-                # The job outlived its project. Not an error worth failing a
-                # finished pipeline over; the result still holds the segments.
-                return
+        dub_id = context.request.get("dub_id")
+        if not dub_id:
+            return
+        save_segments(
+            services.db,
+            str(dub_id),
+            rows,
+            str(context.request["target_language"]),
+            str(source_language) if source_language else None,
+        )
 
-            session.query(DubSegment).filter(DubSegment.dub_id == dub_id).delete(
-                synchronize_session=False
+    def translate(context: JobContext, previous: Mapping[str, Any]) -> dict[str, Any]:
+        """Translate every segment, running ADR-018's chain when configured.
+
+        A missing engine is reported as the setup problem it is. The segments
+        from stage 5 are already stored by then, so the transcript survives and
+        source-language subtitles still export -- the user loses the
+        translation, not the work.
+        """
+        target = str(context.request["target_language"])
+        if services.translator is None:
+            raise RuntimeError(
+                "no translation engine is installed, so this file cannot be "
+                f"dubbed into {target}. Install one from Settings.",
             )
 
-            if source_language:
-                project.source_language = str(source_language)
+        rows = list(previous["segments"])
+        source_language = previous.get("source_language")
+        budget = _RULES.max_chars_per_line * _RULES.max_lines
 
-            session.add_all(
-                DubSegment(
-                    dub_id=dub_id,
-                    index=int(row["index"]),
-                    start_seconds=float(row["start_s"]),
-                    end_seconds=float(row["end_s"]),
-                    source_text=str(row["text"]),
-                    speaker=str(row["speaker"]),
-                    content_address=_segment_address(str(row["text"]), target_language),
-                )
-                for row in rows
+        context.declare_items(len(rows))
+        translated: list[dict[str, Any]] = []
+        for position, row in enumerate(rows):
+            context.check_cancelled()
+            result = translate_segment(
+                str(row["source_text"]),
+                str(source_language) if source_language else None,
+                target,
+                services.translator,
+                services.reviewer,
+                max_chars=budget,
             )
+            translated.append(
+                {
+                    **row,
+                    "literal_text": result.literal,
+                    "critique": result.critique,
+                    "adapted_text": result.adapted,
+                    "text": result.final,
+                }
+            )
+            context.progress(position + 1)
+
+        degraded = sum(1 for r in translated if r["critique"] is None)
+        if services.reviewer is not None and degraded:
+            # Worth saying out loud: the output is the literal translation for
+            # these lines, and the review UI will show why.
+            context.log(
+                f"{degraded} segment(s) fell back to the literal translation",
+                level="warning",
+            )
+
+        _save(context, translated, source_language)
+        return {**dict(previous), "segments": translated}
 
     def _source_address(previous: Mapping[str, Any]) -> str:
         return stage_address(
@@ -292,6 +327,23 @@ def definition(
             },
         )
 
+    def translate_address(
+        context: JobContext, previous: Mapping[str, Any]
+    ) -> str | None:
+        # No address when a reviewer is configured: its output is not a pure
+        # function of the inputs, so claiming an address would let a resume
+        # skip a pass that might now produce something different.
+        if services.reviewer is not None:
+            return None
+        return stage_address(
+            job_kind=KIND,
+            stage_name="translate",
+            inputs={
+                "text": " ".join(str(r["text"]) for r in previous["segments"]),
+                "target": context.request.get("target_language"),
+            },
+        )
+
     def segment_address(_context: JobContext, previous: Mapping[str, Any]) -> str:
         segments = previous.get("asr_segments", [])
         return stage_address(
@@ -310,5 +362,6 @@ def definition(
             StageDefinition("demux", demux, address=demux_address),
             StageDefinition("transcribe", transcribe, address=transcribe_address),
             StageDefinition("segment", segment, address=segment_address),
+            StageDefinition("translate", translate, address=translate_address),
         ),
     )

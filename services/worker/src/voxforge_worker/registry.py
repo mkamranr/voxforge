@@ -41,9 +41,15 @@ def build_registry(services: EngineServices) -> JobRegistry:
         # to avoid. It needs no TTS engine yet: stages 1-5 do not synthesize.
         registry.register(
             dub.definition(
-                MediaService(services.settings.models_dir),
-                services.transcription,
-                services.db,
+                dub.DubServices(
+                    media=MediaService(services.settings.models_dir),
+                    transcription=services.transcription,
+                    db=services.db,
+                    # No MT engine exists yet. The translate stage reports its
+                    # absence as a setup problem, which is better than refusing
+                    # to register a job whose first five stages work.
+                    translator=None,
+                )
             )
         )
     else:

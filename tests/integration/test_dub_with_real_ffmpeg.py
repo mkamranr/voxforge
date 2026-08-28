@@ -57,6 +57,14 @@ INSTALLED_MODELS_DIR = Settings(_env_file=None).models_dir
 
 
 @dataclass
+class StubTranslator:
+    """Stands in for the MT engine, which is not what this test is about."""
+
+    def translate(self, text: str, source: str | None, target: str) -> str:
+        return f"[{target}] {text}"
+
+
+@dataclass
 class StubTranscription:
     """Stands in for the ASR engine, which is not what this test is about."""
 
@@ -144,7 +152,16 @@ def test_a_real_clip_runs_through_ingest_and_demux(
     assert TOOLS is not None
     media = MediaService(INSTALLED_MODELS_DIR)
     registry = JobRegistry()
-    registry.register(dub.definition(media, StubTranscription(), db))  # type: ignore[arg-type]
+    registry.register(
+        dub.definition(
+            dub.DubServices(
+                media,
+                StubTranscription(),  # type: ignore[arg-type]
+                db,
+                translator=StubTranslator(),
+            )
+        )
+    )
     store = JobStore(db)
 
     job_id = store.create(
@@ -201,7 +218,16 @@ def test_a_clip_with_no_audio_is_refused_in_ingest(
 
     media = MediaService(INSTALLED_MODELS_DIR)
     registry = JobRegistry()
-    registry.register(dub.definition(media, StubTranscription(), db))  # type: ignore[arg-type]
+    registry.register(
+        dub.definition(
+            dub.DubServices(
+                media,
+                StubTranscription(),  # type: ignore[arg-type]
+                db,
+                translator=StubTranslator(),
+            )
+        )
+    )
     store = JobStore(db)
 
     job_id = store.create(
