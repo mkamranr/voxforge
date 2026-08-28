@@ -127,6 +127,41 @@ either way.
 On Linux the same call is a real device flush and the number would be larger.
 There is no Linux machine in this project, so that is unmeasured.
 
+## Source separation — M5 spike
+
+Measured on **dev-intel** against a synthetic 600 s stereo 44.1 kHz fixture.
+Demucs' runtime is a function of duration rather than content, which is what
+makes a synthetic fixture valid *for timing*. **No quality claim is made from
+it** — separation quality on real material is unmeasured.
+
+`demucs==4.0.1`, `torch==2.2.2`, `numpy==1.26.4`, `OMP_NUM_THREADS=8`.
+
+| Model | Structure | Wall | **RTF** |
+|---|---|---|---|
+| `htdemucs` (default) | bag of 1 | 831 s | **1.39** |
+| `mdx_extra_q` | bag of 4 | 1563 s | **2.60** |
+
+Peak memory 778 MB, comfortably inside the §9 8 GB budget.
+
+**The quantised model is slower, not faster.** Quantisation shrinks the model
+on disk; it does not reduce compute, and `mdx_extra` is an ensemble of four
+models that each run a full pass. This was measured because it was assumed
+otherwise.
+
+**What it means for the §2 north star.** A 10-minute video dubbed in under 10
+minutes of wall clock cannot include separation on this machine: the fastest
+model measured spends 13.9 minutes on that stage alone, before ASR,
+translation, synthesis, or mux. Even a hypothetical single-model variant twice
+`htdemucs`'s speed would consume 7 of the 10 minutes. See the
+[ADR-019 amendment](decisions/ADR-019-separation-and-diarization.md).
+
+Two caveats on the numbers themselves. The `htdemucs` run overlapped the test
+suite for roughly two minutes and is therefore slightly pessimistic; the
+`mdx_extra_q` run had the machine to itself. And **dev-intel is the slowest
+target in the support matrix** — a ten-year-old CPU with no MPS and no CUDA.
+These figures are close to a worst case, not a typical one, which is why the
+amendment makes separation opt-in rather than removing it.
+
 ## Watermark — M2
 
 Measured on **dev-intel**, on real Piper speech. Scheme `voxforge-ss-v1`,

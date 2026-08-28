@@ -96,3 +96,77 @@ nice-to-haves:
    constant in M5. Adding the column in M6 would mean migrating every project
    that already exists, and the schema cost of an unused field now is one
    column.
+
+---
+
+## Amendment (M5) — separation is opt-in, and the north star excludes it
+
+- **Date:** 2026-08-28
+- **Status:** Accepted, corrects "Why separation is not optional" above
+
+The section above put separation in the default path and said the timing risk
+would be measured before anything was built on it. It has been measured, and
+the measurement contradicts the decision.
+
+On **dev-intel**, against a 600 s fixture:
+
+| Model | Structure | Wall | RTF |
+|---|---|---|---|
+| `htdemucs` | bag of 1 | 831 s | **1.39** |
+| `mdx_extra_q` | bag of 4 | 1563 s | **2.60** |
+
+**Separation alone costs 13.9 minutes for a 10-minute video**, against a §2
+north star of 10 minutes for the entire dub. It does not fit, and no
+configuration of the stage makes it fit: even a single-model variant twice
+`htdemucs`'s speed would still spend 7 of the 10 minutes before ASR,
+translation, synthesis, or mux had run.
+
+**Separation therefore becomes opt-in**, exactly as this ADR pre-committed. The
+default dub path does not separate. A user who wants the original bed preserved
+enables it and is told, before the render rather than after, what it will cost
+in time.
+
+### Two things this amendment gets wrong to assume
+
+**The quantised model was expected to be faster. It is 1.9× slower.**
+Quantisation shrinks a model on disk without reducing its compute, and
+`mdx_extra` is an ensemble whose four members each run a full pass. This was
+assumed rather than checked, and checking it reversed the conclusion — which is
+the argument for the spike having happened before stage 3 was built, not after.
+
+**dev-intel is the slowest target in the matrix**, a ten-year-old CPU with
+neither MPS nor CUDA. 1.39 is close to a worst case, not a typical one. That is
+why separation is made opt-in rather than dropped: on Apple Silicon or a CUDA
+box it may well fit inside the budget, and the right shape is a stage the user
+can switch on, with a measured estimate beside it, rather than a capability
+removed for everyone on the evidence of one slow machine. The figures for those
+platforms are **unmeasured**, and `benchmarks.md` says so.
+
+### What this costs
+
+The §3 promise of background preservation is now something the user opts into
+rather than something the pipeline does. A default dub replaces the original
+music and effects with silence under the dubbed voice — the outcome the
+"Why separation is not optional" section above argued against, now accepted
+because the alternative is a default path that misses the north star by 39%.
+
+The wet/dry control still exists; it is simply inert until separation is on.
+
+### Packaging constraints the spike found
+
+Four things the `separator` engine's lockfile has to encode. Recorded here
+because each cost time to discover and none is visible from the package index.
+
+- **`demucs==4.0.1`, not 4.1.0.** 4.1.0 adds a dependency on `sphn`, which
+  publishes no macOS x86_64 wheel and requires a Rust toolchain to build from
+  source. 4.0.1 has no such dependency.
+- **`torch==2.2.2` is the ceiling on macOS x86_64.** Later releases publish no
+  wheels for that platform. ADR-011's per-engine environments are what make
+  this survivable — the pin lands on the separator alone.
+- **`numpy<2`, for the same reason ADR-003 already records for Piper.** torch
+  2.2.2 is built against numpy 1.x, and a fresh resolve picks numpy 2.x, which
+  fails at import with `_ARRAY_API not found`. Demucs then runs, badly, without
+  telling you why.
+- **Quantised models need `diffq`**, which is a C extension with no wheel and
+  therefore a working compiler toolchain. Given the amendment above, no
+  quantised model is used, so this dependency stays out.
