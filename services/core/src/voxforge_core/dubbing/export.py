@@ -1,69 +1,49 @@
-"""Writing segments out as SRT and WebVTT.
+"""Writing dub segments out as SRT and WebVTT.
 
-Both formats are read by software this project does not control, so the details
-players are strict about are the ones that matter here: SRT separates its
-milliseconds with a comma and VTT with a period, VTT must announce itself on
-line one, and a cue that is not followed by a blank line swallows the one after
-it.
+The formatting itself lives in :mod:`voxforge_core.asr.subtitles`, which M3
+already needed. This module only adapts -- dub segments are
+:class:`~voxforge_core.dubbing.subtitles.TimedText`, transcripts are engine
+dicts, and both become cues.
 
-Getting any of those wrong produces a file that opens without complaint and
-displays nothing, which is the worst way for an export to fail.
+Keeping one renderer matters more than it looks: SRT's comma, VTT's header, the
+blank line between cues, and the millisecond carry at ``:59.9996`` are all easy
+to get subtly wrong, and two copies would mean fixing each of them twice.
+
+What is genuinely new here is the dual-language form, which has no counterpart
+in M3 because a transcript has only one language.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 
+from voxforge_core.asr.subtitles import Cue, render_srt, render_vtt
 from voxforge_core.dubbing.subtitles import TimedText
 
 __all__ = ["to_dual_srt", "to_srt", "to_vtt"]
 
-_MS_PER_SECOND = 1000
-_SECONDS_PER_MINUTE = 60
-_MINUTES_PER_HOUR = 60
 
+def _cues(segments: Sequence[TimedText]) -> list[Cue]:
+    """Dub segments as cues, numbered from one.
 
-def _clock(seconds: float, decimal: str) -> str:
-    """``HH:MM:SS`` plus milliseconds, joined by ``decimal``.
-
-    Rounds rather than truncating: a cue built from a 0.9996 s boundary should
-    land on 1.000, and truncation would put it 999 ms earlier for no reason a
-    reader could see.
+    No overlap nudging, unlike ``cues_from_segments``: segments come from
+    ``segment_words``, whose timings are taken from the words themselves and
+    therefore cannot overlap. Nudging them would only hide a bug in that.
     """
-    total_ms = max(0, round(seconds * _MS_PER_SECOND))
-    ms = total_ms % _MS_PER_SECOND
-    total_seconds = total_ms // _MS_PER_SECOND
-    secs = total_seconds % _SECONDS_PER_MINUTE
-    total_minutes = total_seconds // _SECONDS_PER_MINUTE
-    minutes = total_minutes % _MINUTES_PER_HOUR
-    hours = total_minutes // _MINUTES_PER_HOUR
-    return f"{hours:02d}:{minutes:02d}:{secs:02d}{decimal}{ms:03d}"
-
-
-def _range(segment: TimedText, decimal: str) -> str:
-    """The ``start --> end`` line."""
-    start = _clock(segment.start_s, decimal)
-    end = _clock(segment.end_s, decimal)
-    return f"{start} --> {end}"
+    return [
+        Cue(index=index, start=segment.start_s, end=segment.end_s, text=segment.text)
+        for index, segment in enumerate(segments, start=1)
+    ]
 
 
 def to_srt(segments: Sequence[TimedText]) -> str:
     """SubRip. Cues numbered from one, milliseconds after a comma."""
-    cues = [
-        f"{index}\n{_range(segment, ',')}\n{segment.text}\n"
-        for index, segment in enumerate(segments, start=1)
-    ]
-    return "\n".join(cues)
+    return render_srt(_cues(segments))
 
 
 def to_vtt(segments: Sequence[TimedText]) -> str:
-    """WebVTT. Header first, milliseconds after a period, cues unnumbered.
-
-    Numbering is optional in VTT and is left out, so nothing here can disagree
-    with an index the player assigns itself.
-    """
-    cues = [f"{_range(segment, '.')}\n{segment.text}\n" for segment in segments]
-    return "WEBVTT\n\n" + "\n".join(cues)
+    """WebVTT. Header first, milliseconds after a period, cues unnumbered."""
+    return render_vtt(_cues(segments))
 
 
 def to_dual_srt(source: Sequence[TimedText], target: Sequence[TimedText]) -> str:
