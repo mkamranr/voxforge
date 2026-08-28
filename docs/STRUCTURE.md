@@ -37,6 +37,7 @@ services/
   core/             config, paths, db, models, engines, audio                M0
     asr/              transcription, partials, dictation, subtitles          M3
     cleanup/          rules pass, endpoint client, address classifier        M3
+    dubbing/          subtitle rules, line wrapping, speech-rate fitting     M5
     jobs/             queue, state machines, checkpoints, event log          M4
       kinds/            what a synthesis or transcription job is made of     M4
     telemetry/        spans, metrics, JSON logs -- no exporter (ADR-017)     M4
