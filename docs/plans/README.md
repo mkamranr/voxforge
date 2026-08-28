@@ -15,7 +15,7 @@ fact to match what happened.
 | [M2](M2.md) | Synthesize: Tier-0 TTS, voice profiles, consent, watermarking | ✅ |
 | [M3](M3.md) | Transcribe and dictate, transcript cleanup | ✅ |
 | [M4](M4.md) | Job engine: queue, checkpoints, resume, cancellation, telemetry | ✅ |
-| M5 | Dubbing v1 | planned |
+| [M5](M5.md) | Dubbing v1: separate, transcribe, translate, synthesize, remix, mux | planned |
 | M6 | Incremental re-dub and the directorial layer | planned |
 | M7 | Long-form: EPUB/PDF import, `.m4b` export | planned |
 | M8 | Interop: OpenAI-compatible API, MCP, headless, Docker | planned |
