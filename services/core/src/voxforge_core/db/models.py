@@ -304,7 +304,10 @@ class Dub(Base):
     source_language: Mapped[str | None] = mapped_column(String(16), nullable=True)
     target_language: Mapped[str] = mapped_column(String(16), nullable=False)
 
-    duration_seconds: Mapped[float] = mapped_column(Float, nullable=False)
+    #: Unknown until stage 1 probes the file, so nullable rather than a
+    #: placeholder zero. The check constraint still holds: SQL checks fail only
+    #: on FALSE, and ``NULL > 0`` is NULL.
+    duration_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
 
     #: Whether to split stems before dubbing. Off by default (ADR-019).
     separate: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

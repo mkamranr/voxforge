@@ -17,6 +17,7 @@ from voxforge_api.middleware import trace_requests
 from voxforge_api.routers import (
     cleanup,
     dictation,
+    dubs,
     health,
     jobs,
     models,
@@ -243,5 +244,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(dictation.router)
     app.include_router(cleanup.router)
     app.include_router(models.router)
+    app.include_router(dubs.router)
 
     return app

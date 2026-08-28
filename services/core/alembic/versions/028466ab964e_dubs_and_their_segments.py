@@ -30,7 +30,7 @@ def upgrade() -> None:
         sa.Column("source_label", sa.String(length=255), nullable=False),
         sa.Column("source_language", sa.String(length=16), nullable=True),
         sa.Column("target_language", sa.String(length=16), nullable=False),
-        sa.Column("duration_seconds", sa.Float(), nullable=False),
+        sa.Column("duration_seconds", sa.Float(), nullable=True),
         sa.Column("separate", sa.Boolean(), nullable=False),
         sa.Column("bed_level", sa.Float(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
