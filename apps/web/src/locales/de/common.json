@@ -146,7 +146,7 @@
     "none": "Noch nichts transkribiert.",
     "suspect_one": "{{count}} Abschnitt könnte erfunden sein",
     "suspect_other": "{{count}} Abschnitte könnten erfunden sein",
-    "subtitleCaveat": "SRT und VTT sind hier gültige Untertiteldateien, aber Zeilenlänge und Lesegeschwindigkeit werden erst ab M6 geprüft."
+    "subtitleCaveat": "SRT und VTT sind hier gültige Untertiteldateien, aber Zeilenlänge und Lesegeschwindigkeit werden nicht geprüft. Beim Synchronisieren schon."
   },
   "jobs": {
     "caption": "Wartende und aktuelle Aufträge",

@@ -146,7 +146,7 @@
     "none": "Nothing transcribed yet.",
     "suspect_one": "{{count}} segment may be invented",
     "suspect_other": "{{count}} segments may be invented",
-    "subtitleCaveat": "SRT and VTT here are valid subtitle files, but line length and reading rate are not enforced until M6."
+    "subtitleCaveat": "SRT and VTT here are valid subtitle files, but line length and reading rate are not enforced. Dubbing enforces them."
   },
   "jobs": {
     "caption": "Queued and recent jobs",

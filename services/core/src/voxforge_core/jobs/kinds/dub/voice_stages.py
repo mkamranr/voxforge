@@ -217,11 +217,14 @@ def fit(
         if not piece.is_file():
             services.media.retime(Path(str(speech)), piece, speed=plan.speed)
 
+        # The file's length, not the plan's: ffmpeg 8.1's atempo adds about
+        # 20 ms of tail, and the review UI should show what will be heard.
+        actual = _seconds(piece)
         row["fitted_path"] = str(piece)
-        row["fitted_s"] = plan.resulting_duration_s
+        row["fitted_s"] = actual
         row["speed"] = plan.speed
         row["overflow_s"] = plan.overflow_s
-        fitted[int(row["index"])] = plan.resulting_duration_s
+        fitted[int(row["index"])] = actual
         overflowing += plan.overflow_s > 0
         context.progress(position + 1)
 
