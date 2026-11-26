@@ -83,6 +83,15 @@ class Settings(BaseSettings):
         ),
     )
 
+    ffmpeg_dir: Path | None = Field(
+        default=None,
+        description=(
+            "Directory holding ffmpeg and ffprobe. The api image sets it to the "
+            "pinned LGPL build it ships (ADR-021). Unset means PATH, which is "
+            "for host test runs."
+        ),
+    )
+
     json_logs: bool = Field(
         default=False,
         description="Structured JSON logs, behind a flag per gap G6.",

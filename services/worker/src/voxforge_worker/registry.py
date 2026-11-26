@@ -42,7 +42,7 @@ def build_registry(services: EngineServices) -> JobRegistry:
         registry.register(
             dub.definition(
                 dub.DubServices(
-                    media=MediaService(services.settings.models_dir),
+                    media=MediaService(services.settings.ffmpeg_dir),
                     transcription=services.transcription,
                     db=services.db,
                     # No MT engine exists yet. The translate stage reports its

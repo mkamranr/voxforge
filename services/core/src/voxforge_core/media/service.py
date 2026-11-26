@@ -34,12 +34,12 @@ class MediaService:
 
     def __init__(
         self,
-        cache_root: Path,
+        tools_dir: Path | None,
         runner: CommandRunner = run_subprocess,
         which: PathLookup = shutil.which,
     ) -> None:
-        """Build a service that will look for its tools under ``cache_root``."""
-        self._cache_root = cache_root
+        """Build a service that looks for its tools in ``tools_dir``, then PATH."""
+        self._tools_dir = tools_dir
         self._runner = runner
         self._which = which
         self._tools: FfmpegTools | None = None
@@ -52,7 +52,7 @@ class MediaService:
         are none, which is what stage 1 of the dub job reports.
         """
         if self._tools is None:
-            self._tools = locate_tools(self._cache_root, self._which)
+            self._tools = locate_tools(self._tools_dir, self._which)
         return self._tools
 
     def probe(self, source: Path) -> MediaProbe:
