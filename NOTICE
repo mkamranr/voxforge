@@ -32,6 +32,27 @@ Piper voice: en_US-lessac-medium
   These terms are narrower than the application's own licence. They are shown
   to the user before the first download and are recorded in the model cache.
 
+Piper voice: de_DE-thorsten-medium (M6, dubbing into German)
+  Licence: CC0-1.0
+  Source:  https://huggingface.co/rhasspy/piper-voices
+  SHA-256: fd270eb3d1ebf91d763f8a0f949b1b1bebdfefaea18c3aaf8577dd34536e064f
+
+  Trained on the Thorsten-Voice corpus by Thorsten Müller
+  (https://github.com/thorstenMueller/Thorsten-Voice), CC0, finetuned from a
+  CC0 Flemish base model, per the voice's MODEL_CARD.
+
+Piper voice: fr_FR-siwis-medium (M6, dubbing into French)
+  Licence: CC-BY-4.0
+  Source:  https://huggingface.co/rhasspy/piper-voices
+  SHA-256: b1d946fd68d0347155fa59bce0a018924abbef3c1561181db45ca463d83963ef
+
+  Trained on the SIWIS French Speech Synthesis Database
+  (https://datashare.is.ed.ac.uk/handle/10283/2353), CC-BY-4.0, finetuned
+  from the Hi-Fi TTS reader-92 model, per the voice's MODEL_CARD.
+  Attribution: Honnet, P.-E., Lazaridis, A., Garner, P. N. and Yamagishi, J.,
+  "The SIWIS French Speech Synthesis Database", University of Edinburgh,
+  Centre for Speech Technology Research (2017).
+
 --------------------------------------------------------------------------------
 THIRD-PARTY SOFTWARE DEPENDENCIES
 --------------------------------------------------------------------------------

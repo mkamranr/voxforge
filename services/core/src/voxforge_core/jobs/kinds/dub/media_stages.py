@@ -26,6 +26,7 @@ from voxforge_core.jobs.kinds.dub.common import (
     source_language,
     source_path,
 )
+from voxforge_core.jobs.kinds.dub.voice_stages import voice_problem, wants_voice
 from voxforge_core.media.probe import UnsupportedMedia, validate_for_dubbing
 from voxforge_core.translation.chain import Coverage
 
@@ -41,7 +42,7 @@ def ingest(
     would otherwise cost the whole pipeline: a missing file, an absent
     ffmpeg, an unreadable container, a video with no audio track, a target
     language no installed translation model produces, separation asked for
-    with no separator running.
+    with no separator running, a voice that cannot speak the target.
     """
     source = source_path(context)
     if not source.is_file():
@@ -64,6 +65,11 @@ def ingest(
 
     if wants_separation(context):
         problem = separation_problem(services)
+        if problem is not None:
+            raise LookupError(problem)
+
+    if wants_voice(context):
+        problem = voice_problem(services, context)
         if problem is not None:
             raise LookupError(problem)
 

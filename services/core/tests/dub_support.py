@@ -41,6 +41,7 @@ class StubMedia:
     probe_error: Exception | None = None
     probed: list[Path] = field(default_factory=list)
     demuxed: list[tuple[Path, Path]] = field(default_factory=list)
+    retimed: list[tuple[Path, Path, float]] = field(default_factory=list)
 
     def probe(self, source: Path) -> MediaProbe:
         self.probed.append(source)
@@ -59,6 +60,19 @@ class StubMedia:
         self.demuxed.append((source, destination))
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_bytes(b"RIFF" + b"\0" * 64)
+
+    def retime(
+        self,
+        source: Path,
+        destination: Path,
+        *,
+        speed: float,
+        sample_rate_hz: int = 44_100,
+    ) -> None:
+        """Copy rather than stretch: the tests are about which calls happen."""
+        self.retimed.append((source, destination, speed))
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(source.read_bytes())
 
 
 @dataclass

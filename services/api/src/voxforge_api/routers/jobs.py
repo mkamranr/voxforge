@@ -46,6 +46,8 @@ STAGE_NAMES: dict[str, tuple[str, ...]] = {
         "transcribe",
         "segment",
         "translate",
+        "synthesize",
+        "fit",
     ),
 }
 

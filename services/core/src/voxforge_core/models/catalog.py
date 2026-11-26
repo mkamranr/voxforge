@@ -100,6 +100,34 @@ def _opus_mt(
     )
 
 
+def _piper_voice(
+    key: str,
+    display_name: str,
+    license_: str,
+    onnx: tuple[str, int],
+    config: tuple[str, int],
+) -> ModelSpec:
+    """A catalog entry for one Piper voice: its weights and their config.
+
+    ``key`` is Piper's own name, ``<locale>-<speaker>-<quality>``, and the
+    repository path is derived from it the way the repository lays it out.
+    """
+    locale, speaker, quality = key.split("-")
+    folder = f"{_PIPER_BASE}/{locale.split('_')[0]}/{locale}/{speaker}/{quality}"
+    return ModelSpec(
+        engine_id="piper",
+        key=key,
+        display_name=display_name,
+        languages=(locale.replace("_", "-"),),
+        license=license_,
+        sample_rate=22050,
+        files=(
+            ModelFile(f"{key}.onnx", f"{folder}/{key}.onnx", *onnx),
+            ModelFile(f"{key}.onnx.json", f"{folder}/{key}.onnx.json", *config),
+        ),
+    )
+
+
 #: Verified by downloading each file and hashing it, not copied from a listing.
 CATALOG: tuple[ModelSpec, ...] = (
     ModelSpec(
@@ -127,6 +155,25 @@ CATALOG: tuple[ModelSpec, ...] = (
                 size_bytes=4885,
             ),
         ),
+    ),
+    # Dubbing targets (M6). One voice per language the MT catalog translates
+    # into, so every installable pair can be spoken. Licences are read from
+    # each voice's MODEL_CARD, which names its training corpus.
+    _piper_voice(
+        "de_DE-thorsten-medium",
+        "Thorsten (German, medium)",
+        # The Thorsten-Voice corpus, finetuned from a CC0 Flemish base.
+        "CC0-1.0",
+        ("fd270eb3d1ebf91d763f8a0f949b1b1bebdfefaea18c3aaf8577dd34536e064f", 63221984),
+        ("e5bb7410dcbbcc0be6f4544f6bc66612b315ab5cb3099ec44bb46d860bc7cca9", 6455),
+    ),
+    _piper_voice(
+        "fr_FR-siwis-medium",
+        "SIWIS (French, medium)",
+        # The SIWIS corpus, finetuned from Hi-Fi TTS reader 92 (also CC-BY).
+        "CC-BY-4.0",
+        ("b1d946fd68d0347155fa59bce0a018924abbef3c1561181db45ca463d83963ef", 63221984),
+        ("3b3efdbcdcae930c40d8255527170ec5c87bf05e510b67f53d75fd028df40f43", 6369),
     ),
     # --- ASR ------------------------------------------------------------
     #

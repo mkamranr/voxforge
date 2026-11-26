@@ -56,6 +56,7 @@ def build_registry(services: EngineServices) -> JobRegistry:
                         reviewer_from_settings, services.settings.data_dir
                     ),
                     separator=services.separation,
+                    synthesis=services.synthesis,
                 )
             )
         )

@@ -29,6 +29,9 @@ class DubCreate(BaseModel):
     separate: bool = False
     #: How much of the original bed survives the remix, once there is one.
     bed_level: float = Field(default=1.0, ge=0.0, le=1.0)
+    #: The voice profile that speaks the dub. None for subtitles only: the
+    #: transcript and translation are still made, and nothing is voiced.
+    voice_profile_id: str | None = None
 
 
 class SegmentEdit(BaseModel):
@@ -87,6 +90,9 @@ class DubSummary(BaseModel):
     duration_seconds: float | None
     separate: bool
     bed_level: float
+    voice_profile_id: str | None
+    #: Set once stage 9 has written the dubbed file.
+    output_path: str | None
     created_at: datetime
     segment_count: int
 

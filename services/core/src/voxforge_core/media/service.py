@@ -18,10 +18,12 @@ from pathlib import Path
 from voxforge_core.media.ffmpeg import (
     ASR_CHANNELS,
     ASR_SAMPLE_RATE_HZ,
+    DUB_SAMPLE_RATE_HZ,
     CommandRunner,
     FfmpegFailed,
     FfmpegTools,
     demux_command,
+    retime_command,
     run_probe,
     run_subprocess,
 )
@@ -32,7 +34,7 @@ __all__ = ["MediaService"]
 
 
 class MediaService:
-    """Probing and demuxing, backed by a located ffmpeg."""
+    """Probing, demuxing and retiming, backed by a located ffmpeg."""
 
     def __init__(
         self,
@@ -81,3 +83,27 @@ class MediaService:
         )
         if result.returncode != 0:
             raise FfmpegFailed("ffmpeg", result.returncode, result.stderr)
+
+    def retime(
+        self,
+        source: Path,
+        destination: Path,
+        *,
+        speed: float,
+        sample_rate_hz: int = DUB_SAMPLE_RATE_HZ,
+    ) -> None:
+        """Write ``source`` sped up by ``speed`` to ``destination``.
+
+        Atomic: ffmpeg writes a sibling and it is renamed into place, so a
+        kill mid-write never leaves a truncated file that a resumed stage 8
+        would take for a finished one.
+        """
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        partial = destination.with_name(f".{destination.name}.part")
+        result = self._runner(
+            retime_command(source, partial, self.tools, speed, sample_rate_hz)
+        )
+        if result.returncode != 0:
+            partial.unlink(missing_ok=True)
+            raise FfmpegFailed("ffmpeg", result.returncode, result.stderr)
+        partial.replace(destination)

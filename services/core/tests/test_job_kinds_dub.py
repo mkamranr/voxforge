@@ -92,6 +92,8 @@ class TestTheHappyPath:
             "transcribe",
             "segment",
             "translate",
+            "synthesize",
+            "fit",
         ]
 
     def test_records_what_the_container_holds(

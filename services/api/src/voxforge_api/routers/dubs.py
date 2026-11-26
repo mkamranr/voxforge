@@ -31,7 +31,8 @@ from voxforge_api.schemas.dubs import (
     ViolationRead,
 )
 from voxforge_core.db.base import session_scope
-from voxforge_core.db.models import Dub, DubSegment
+from voxforge_core.db.dubs import Dub, DubSegment
+from voxforge_core.db.models import VoiceProfile
 from voxforge_core.dubbing.export import to_dual_srt, to_srt, to_vtt
 from voxforge_core.dubbing.subtitles import (
     SubtitleRules,
@@ -92,6 +93,8 @@ def _summary(project: Dub, segment_count: int) -> DubSummary:
         duration_seconds=project.duration_seconds,
         separate=project.separate,
         bed_level=project.bed_level,
+        voice_profile_id=project.voice_profile_id,
+        output_path=project.output_path,
         created_at=project.created_at,
         segment_count=segment_count,
     )
@@ -107,6 +110,15 @@ def create_dub(payload: DubCreate, resources: ResourcesDep) -> DubCreated:
         )
 
     with session_scope(resources.db) as session:
+        # Checked here as well as at stage 1, because here it is a 404 on the
+        # request that named it rather than a failed job to go and find.
+        if payload.voice_profile_id is not None and (
+            session.get(VoiceProfile, payload.voice_profile_id) is None
+        ):
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND,
+                f"no voice profile with id {payload.voice_profile_id}",
+            )
         project = Dub(
             source_path=str(source),
             source_label=source.name,
@@ -114,6 +126,7 @@ def create_dub(payload: DubCreate, resources: ResourcesDep) -> DubCreated:
             target_language=payload.target_language,
             separate=payload.separate,
             bed_level=payload.bed_level,
+            voice_profile_id=payload.voice_profile_id,
         )
         session.add(project)
         session.flush()
@@ -127,6 +140,8 @@ def create_dub(payload: DubCreate, resources: ResourcesDep) -> DubCreated:
             "target_language": payload.target_language,
             "source_language": payload.source_language,
             "separate": payload.separate,
+            "bed_level": payload.bed_level,
+            "voice_profile_id": payload.voice_profile_id,
         },
         # The jobs router's table, not a second copy of it:
         # test_job_stage_names.py holds that one to the real definition,

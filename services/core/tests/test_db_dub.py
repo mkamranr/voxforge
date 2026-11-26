@@ -13,7 +13,7 @@ from sqlalchemy import Engine as DbEngine
 from sqlalchemy.exc import IntegrityError
 
 from voxforge_core.db import session_scope
-from voxforge_core.db.models import Dub, DubSegment
+from voxforge_core.db.dubs import Dub, DubSegment
 
 
 def _dub(**overrides: object) -> Dub:

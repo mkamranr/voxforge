@@ -30,6 +30,7 @@ __all__ = [
     "FfmpegTools",
     "demux_command",
     "probe_command",
+    "retime_command",
     "run_probe",
     "run_subprocess",
 ]
@@ -38,6 +39,16 @@ __all__ = [
 #: second resampling pass over the whole file.
 ASR_SAMPLE_RATE_HZ = 16_000
 ASR_CHANNELS = 1
+
+#: The rate a dub's voice is fitted, mixed and encoded at. Piper renders at
+#: 22.05 kHz and a bed from separation is 44.1 kHz; converging on the higher
+#: one in stage 8 means the mix never resamples the bed.
+DUB_SAMPLE_RATE_HZ = 44_100
+
+#: ``atempo`` accepts 0.5 to 100 per instance. The dub caps compression far
+#: inside that (``dubbing.rate``), so one instance is always enough, and a
+#: value outside it is a caller's bug rather than something to chain around.
+_ATEMPO_RANGE = (0.5, 100.0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,3 +184,39 @@ def run_probe(
         )
 
     return parse_probe(payload)
+
+
+def retime_command(
+    source: Path,
+    destination: Path,
+    tools: FfmpegTools,
+    speed: float,
+    sample_rate_hz: int = DUB_SAMPLE_RATE_HZ,
+) -> list[str]:
+    """Play ``source`` ``speed`` times faster, as mono WAV at the dub's rate.
+
+    ``atempo`` keeps the pitch, which is the point: a line sped up by
+    resampling alone would come out higher. At exactly 1.0 the filter is left
+    out, so a line that already fits is only resampled, not filtered.
+    """
+    low, high = _ATEMPO_RANGE
+    if not low <= speed <= high:
+        raise ValueError(f"speed {speed} is outside atempo's range {low}-{high}")
+    tempo = [] if speed == 1.0 else ["-filter:a", f"atempo={speed:.6f}"]
+    return [
+        str(tools.ffmpeg),
+        "-nostdin",
+        "-v",
+        "error",
+        "-y",
+        "-i",
+        str(source),
+        *tempo,
+        "-ac",
+        "1",
+        "-ar",
+        str(sample_rate_hz),
+        "-f",
+        "wav",
+        str(destination),
+    ]

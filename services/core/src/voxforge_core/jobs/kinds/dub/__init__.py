@@ -1,12 +1,13 @@
 """Dubbing as a resumable, staged job.
 
-The M6 plan describes nine stages. The ordering principle is that the cheap
-stage does every check the expensive ones would otherwise discover late.
+The M6 plan describes nine stages; eight are here, and stage 9 (mux) is
+next. The ordering principle is that the cheap stage does every check the
+expensive ones would otherwise discover late.
 
-The stages live in modules by what they work on -- media, audio, then text --
-and take the services bundle as their first argument. This module binds them
-to a bundle and lists them in order, which is the whole of the pipeline's
-shape.
+The stages live in modules by what they work on -- media, audio, text, then
+voice -- and take the services bundle as their first argument. This module
+binds them to a bundle and lists them in order, which is the whole of the
+pipeline's shape.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from voxforge_core.jobs.kinds.dub import (
     audio_stages,
     media_stages,
     text_stages,
+    voice_stages,
 )
 from voxforge_core.jobs.kinds.dub.common import KIND, SOLE_SPEAKER, DubServices
 
@@ -33,6 +35,12 @@ def _bind(
     services: DubServices,
 ) -> Callable[[JobContext, Mapping[str, Any]], _R]:
     return partial(function, services)
+
+
+def _no_address(
+    _services: DubServices, _context: JobContext, _previous: Mapping[str, Any]
+) -> None:
+    return None
 
 
 def definition(services: DubServices) -> JobDefinition:
@@ -56,5 +64,10 @@ def definition(services: DubServices) -> JobDefinition:
             stage("transcribe", text_stages.transcribe, text_stages.transcribe_address),
             stage("segment", text_stages.segment, text_stages.segment_address),
             stage("translate", text_stages.translate, text_stages.translate_address),
+            # No addresses: each line is checkpointed by its own content-named
+            # file, which is finer than a stage address and survives an edit
+            # to one line where a stage address would not.
+            stage("synthesize", voice_stages.synthesize, _no_address),
+            stage("fit", voice_stages.fit, _no_address),
         ),
     )

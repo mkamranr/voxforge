@@ -54,7 +54,7 @@ def seeded_segment(client: TestClient, settings: Settings, tmp_video: str) -> st
     for the routes, and the stage that fills this table has its own.
     """
     from voxforge_core.db.base import create_database_engine, session_scope
-    from voxforge_core.db.models import DubSegment
+    from voxforge_core.db.dubs import DubSegment
 
     response = client.post(
         "/v1/dubs", json={"source_path": tmp_video, "target_language": "de"}
