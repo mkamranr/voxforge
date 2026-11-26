@@ -48,6 +48,7 @@ STAGE_NAMES: dict[str, tuple[str, ...]] = {
         "translate",
         "synthesize",
         "fit",
+        "mux",
     ),
 }
 

@@ -94,6 +94,7 @@ class TestTheHappyPath:
             "translate",
             "synthesize",
             "fit",
+            "mux",
         ]
 
     def test_records_what_the_container_holds(

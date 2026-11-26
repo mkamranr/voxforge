@@ -26,6 +26,7 @@ from voxforge_core.jobs.kinds.dub.common import (
     source_language,
     source_path,
 )
+from voxforge_core.jobs.kinds.dub.mux_stage import watermark_problem
 from voxforge_core.jobs.kinds.dub.voice_stages import voice_problem, wants_voice
 from voxforge_core.media.probe import UnsupportedMedia, validate_for_dubbing
 from voxforge_core.translation.chain import Coverage
@@ -72,6 +73,9 @@ def ingest(
         problem = voice_problem(services, context)
         if problem is not None:
             raise LookupError(problem)
+        problem = watermark_problem(context)
+        if problem is not None:
+            raise ValueError(problem)
 
     audio = probe.primary_audio
     if audio is None:  # pragma: no cover - validate_for_dubbing refuses first

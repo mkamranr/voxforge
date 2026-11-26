@@ -27,6 +27,7 @@ from voxforge_core.audio.wav import AudioBuffer
 
 __all__ = [
     "DEFAULT_THRESHOLD",
+    "HOP_SAMPLES",
     "SCHEME",
     "WatermarkResult",
     "detect",
@@ -47,6 +48,12 @@ DEFAULT_THRESHOLD = 0.035
 
 _FRAME = 1024
 _HOP = 512
+
+#: The analysis hop. Audio marked in pieces and laid end to end detects as one
+#: marked signal only if each piece starts on a multiple of this, counted from
+#: the start of the whole, and was embedded with ``first_frame`` set to match.
+#: The detector searches chip phase, not sub-hop alignment.
+HOP_SAMPLES = _HOP
 
 #: Mid-band, in Hz. Low enough to survive lossy encoding, which discards high
 #: frequencies first; high enough to sit where the ear is least sensitive to
@@ -155,8 +162,15 @@ def _frame_signal(samples: NDArray[np.float32]) -> NDArray[np.float32]:
     return framed
 
 
-def embed(buffer: AudioBuffer, *, alpha: float = _ALPHA) -> AudioBuffer:
+def embed(
+    buffer: AudioBuffer, *, alpha: float = _ALPHA, first_frame: int = 0
+) -> AudioBuffer:
     """Return a watermarked copy.
+
+    ``first_frame`` is where this buffer will sit in a longer signal, in hops
+    (see ``HOP_SAMPLES``). The dub's voice track is marked a line at a time
+    to bound memory, and with each line's chips continuing the track's
+    sequence, the result is the same as marking the whole track at once.
 
     Silence is returned unchanged: multiplying zero magnitudes by anything
     leaves zeros, so marking it is impossible, and pretending otherwise would
@@ -185,7 +199,8 @@ def embed(buffer: AudioBuffer, *, alpha: float = _ALPHA) -> AudioBuffer:
         # Multiplicative, so the change scales with the local signal level: a
         # loud frame absorbs it inaudibly and a quiet frame is barely touched.
         # An additive mark would be plainly audible in quiet passages.
-        magnitude[low:high] *= 1.0 + alpha * chips[index % _CHIP_PERIOD]
+        chip = chips[(first_frame + index) % _CHIP_PERIOD]
+        magnitude[low:high] *= 1.0 + alpha * chip
 
         rebuilt = np.fft.irfft(magnitude * np.exp(1j * phase), n=_FRAME)
         start = index * _HOP

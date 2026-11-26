@@ -7,14 +7,19 @@ and it records the speed each line was asked to play at.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
-from dub_support import StubMedia, StubTranscription, StubTranslator, run, submit
+from dub_support import (
+    Counting,
+    StubMedia,
+    StubTranscription,
+    StubTranslator,
+    run,
+    submit,
+)
 from sqlalchemy import Engine as DbEngine
 
-from voxforge_core.audio.wav import AudioBuffer
 from voxforge_core.config import Settings
 from voxforge_core.db import session_scope
 from voxforge_core.db.dubs import Dub, DubSegment
@@ -22,22 +27,7 @@ from voxforge_core.jobs.definitions import JobRegistry
 from voxforge_core.jobs.kinds import dub
 from voxforge_core.jobs.state import JobState
 from voxforge_core.jobs.store import JobStore
-from voxforge_core.synthesis import SynthesisPlan, SynthesisRequest, SynthesisService
-
-
-@dataclass
-class Counting:
-    """The real service, with a record of every line it was asked to speak."""
-
-    inner: SynthesisService
-    spoken: list[str] = field(default_factory=list)
-
-    def prepare(self, request: SynthesisRequest) -> SynthesisPlan:
-        return self.inner.prepare(request)
-
-    def render_one(self, plan: SynthesisPlan, text: str) -> AudioBuffer:
-        self.spoken.append(text)
-        return self.inner.render_one(plan, text)
+from voxforge_core.synthesis import SynthesisService
 
 
 @pytest.fixture

@@ -1,11 +1,10 @@
 """Dubbing as a resumable, staged job.
 
-The M6 plan describes nine stages; eight are here, and stage 9 (mux) is
-next. The ordering principle is that the cheap stage does every check the
-expensive ones would otherwise discover late.
+The M6 plan describes nine stages. The ordering principle is that the cheap
+stage does every check the expensive ones would otherwise discover late.
 
-The stages live in modules by what they work on -- media, audio, text, then
-voice -- and take the services bundle as their first argument. This module
+The stages live in modules by what they work on -- media, audio, text, voice,
+then the mux -- and take the services bundle as their first argument. This module
 binds them to a bundle and lists them in order, which is the whole of the
 pipeline's shape.
 """
@@ -20,6 +19,7 @@ from voxforge_core.jobs.definitions import JobContext, JobDefinition, StageDefin
 from voxforge_core.jobs.kinds.dub import (
     audio_stages,
     media_stages,
+    mux_stage,
     text_stages,
     voice_stages,
 )
@@ -69,5 +69,8 @@ def definition(services: DubServices) -> JobDefinition:
             # to one line where a stage address would not.
             stage("synthesize", voice_stages.synthesize, _no_address),
             stage("fit", voice_stages.fit, _no_address),
+            # Always runs: it writes the export and records it on the project,
+            # and a skipped mux would report a file that may have been deleted.
+            stage("mux", mux_stage.mux, _no_address),
         ),
     )

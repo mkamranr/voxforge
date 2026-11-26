@@ -119,6 +119,30 @@ class TestCreate:
         assert client.get("/v1/dubs").json() == []
 
 
+class TestWatermark:
+    def test_cannot_be_disabled_without_a_reason(
+        self, client: TestClient, tmp_video: str
+    ) -> None:
+        response = client.post(
+            "/v1/dubs",
+            json={
+                "source_path": tmp_video,
+                "target_language": "de",
+                "watermark": False,
+            },
+        )
+        assert response.status_code == 422
+        assert "§6.2" in response.text
+
+    def test_can_be_disabled_with_one(self, client: TestClient, tmp_video: str) -> None:
+        _create(
+            client,
+            tmp_video,
+            watermark=False,
+            watermark_disabled_reason="marked downstream by the broadcaster",
+        )
+
+
 class TestRead:
     def test_lists_nothing_initially(self, client: TestClient) -> None:
         response = client.get("/v1/dubs")

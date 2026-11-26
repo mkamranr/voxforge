@@ -23,6 +23,7 @@ from voxforge_core.media.ffmpeg import (
     FfmpegFailed,
     FfmpegTools,
     demux_command,
+    mux_command,
     retime_command,
     run_probe,
     run_subprocess,
@@ -34,7 +35,7 @@ __all__ = ["MediaService"]
 
 
 class MediaService:
-    """Probing, demuxing and retiming, backed by a located ffmpeg."""
+    """Probing, demuxing, retiming and muxing, backed by a located ffmpeg."""
 
     def __init__(
         self,
@@ -102,6 +103,39 @@ class MediaService:
         partial = destination.with_name(f".{destination.name}.part")
         result = self._runner(
             retime_command(source, partial, self.tools, speed, sample_rate_hz)
+        )
+        if result.returncode != 0:
+            partial.unlink(missing_ok=True)
+            raise FfmpegFailed("ffmpeg", result.returncode, result.stderr)
+        partial.replace(destination)
+
+    def mux(
+        self,
+        source: Path,
+        voice: Path,
+        destination: Path,
+        *,
+        has_video: bool,
+        bed: Path | None = None,
+        bed_level: float = 1.0,
+    ) -> None:
+        """Write the dubbed file: ``source``'s picture, the new audio.
+
+        Atomic, like :meth:`retime`. The partial keeps the destination's
+        extension, because that is how ffmpeg picks the container.
+        """
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        partial = destination.with_name(f".{destination.stem}.part{destination.suffix}")
+        result = self._runner(
+            mux_command(
+                source,
+                voice,
+                partial,
+                self.tools,
+                has_video=has_video,
+                bed=bed,
+                bed_level=bed_level,
+            )
         )
         if result.returncode != 0:
             partial.unlink(missing_ok=True)

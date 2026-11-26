@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 __all__ = [
     "DubCreate",
@@ -32,6 +32,20 @@ class DubCreate(BaseModel):
     #: The voice profile that speaks the dub. None for subtitles only: the
     #: transcript and translation are still made, and nothing is voiced.
     voice_profile_id: str | None = None
+    #: Spec §6.2: the dubbed voice is marked unless this is false *and* a
+    #: reason is given. Stage 1 refuses false without one.
+    watermark: bool = True
+    watermark_disabled_reason: str | None = None
+
+    @model_validator(mode="after")
+    def _no_silent_unmarking(self) -> DubCreate:
+        """Refuse an unmarked dub without a reason, before a job is queued."""
+        if not self.watermark and not (self.watermark_disabled_reason or "").strip():
+            raise ValueError(
+                "watermarking can only be disabled with watermark_disabled_reason "
+                "(spec §6.2)"
+            )
+        return self
 
 
 class SegmentEdit(BaseModel):

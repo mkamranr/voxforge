@@ -41,7 +41,7 @@ services/
     asr/              transcription, partials, dictation, subtitles          M3
     cleanup/          rules pass, endpoint client, address classifier        M3
     db/               models.py (M2-M3), jobs.py (M4), dubs.py (M6)         M0
-    dubbing/          subtitle rules, line wrapping, speech-rate fitting     M6
+    dubbing/          subtitle rules, speech-rate fitting, voice timeline   M6
     jobs/             queue, state machines, checkpoints, event log          M4
       kinds/            synthesis, transcription, and dub job definitions    M4
     media/            container probing, ffmpeg command lines (ADR-021)      M6

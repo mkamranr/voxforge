@@ -29,6 +29,7 @@ __all__ = [
     "FfmpegFailed",
     "FfmpegTools",
     "demux_command",
+    "mux_command",
     "probe_command",
     "retime_command",
     "run_probe",
@@ -220,3 +221,65 @@ def retime_command(
         "wav",
         str(destination),
     ]
+
+
+#: AAC at this rate is transparent for speech over a music bed, and is what
+#: ffmpeg's native encoder handles well. The LGPL build has no libfdk.
+DUB_AUDIO_BITRATE = "192k"
+
+
+def mux_command(
+    source: Path,
+    voice: Path,
+    destination: Path,
+    tools: FfmpegTools,
+    *,
+    has_video: bool,
+    bed: Path | None = None,
+    bed_level: float = 1.0,
+) -> list[str]:
+    """Mix ``voice`` over ``bed`` and put it in ``source``'s picture.
+
+    One call for the mix, the encode and the mux, so the audio is encoded
+    exactly once. The video stream is **copied**, never re-encoded: it costs
+    nothing, loses nothing, and needs no encoder the LGPL build lacks
+    (ADR-021's amendment). Only the first video stream is kept, and none of
+    the source's audio: without a bed, the dub replaces the original track.
+
+    ``normalize=0`` keeps amix from halving both inputs, which would leave
+    the voice 6 dB quieter than it was rendered for no reason.
+    """
+    if not 0.0 <= bed_level <= 1.0:
+        raise ValueError(f"bed_level {bed_level} is outside 0..1")
+    command = [
+        str(tools.ffmpeg),
+        "-nostdin",
+        "-v",
+        "error",
+        "-y",
+        "-i",
+        str(source),
+        "-i",
+        str(voice),
+    ]
+    if bed is not None:
+        command += [
+            "-i",
+            str(bed),
+            "-filter_complex",
+            f"[1:a]aformat=channel_layouts=stereo[voice];"
+            f"[2:a]volume={bed_level:.4f},aformat=channel_layouts=stereo[bed];"
+            "[voice][bed]amix=inputs=2:duration=longest:normalize=0[mix]",
+            "-map",
+            "[mix]",
+        ]
+    else:
+        command += ["-map", "1:a:0", "-ac", "2"]
+    if has_video:
+        command += ["-map", "0:v:0", "-c:v", "copy"]
+    command += ["-c:a", "aac", "-b:a", DUB_AUDIO_BITRATE]
+    if destination.suffix.lower() in {".mp4", ".m4a", ".mov", ".m4v"}:
+        # The index at the front, so the file plays while it downloads.
+        command += ["-movflags", "+faststart"]
+    command.append(str(destination))
+    return command

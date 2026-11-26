@@ -15,6 +15,7 @@ the pipeline produced and only the adaptation was overridden.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import Engine as DbEngine
@@ -24,7 +25,13 @@ from voxforge_core.addressing import content_address
 from voxforge_core.db.base import session_scope
 from voxforge_core.db.dubs import Dub, DubSegment
 
-__all__ = ["edited_texts", "record_fit", "save_segments", "segment_address"]
+__all__ = [
+    "edited_texts",
+    "record_fit",
+    "record_output",
+    "save_segments",
+    "segment_address",
+]
 
 
 def segment_address(text: str, target_language: str) -> str:
@@ -127,3 +134,11 @@ def record_fit(db: DbEngine, dub_id: str, fitted: Mapping[int, float]) -> None:
         ):
             if row.index in fitted:
                 row.fitted_seconds = fitted[row.index]
+
+
+def record_output(db: DbEngine, dub_id: str, path: Path) -> None:
+    """Store where stage 9 wrote the dubbed file."""
+    with session_scope(db) as session:
+        project = session.get(Dub, dub_id)
+        if project is not None:
+            project.output_path = str(path)

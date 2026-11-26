@@ -142,6 +142,8 @@ def create_dub(payload: DubCreate, resources: ResourcesDep) -> DubCreated:
             "separate": payload.separate,
             "bed_level": payload.bed_level,
             "voice_profile_id": payload.voice_profile_id,
+            "watermark": payload.watermark,
+            "watermark_disabled_reason": payload.watermark_disabled_reason,
         },
         # The jobs router's table, not a second copy of it:
         # test_job_stage_names.py holds that one to the real definition,
