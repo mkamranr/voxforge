@@ -135,3 +135,19 @@ the traceback quality is a convenience, so it is not a close call.
   Recorded so it is a known compromise rather than an oversight.
 - Revisit when macOS 12 is no longer a target, which also unlocks Kokoro as a
   default per ADR-008.
+
+## Amendment (M5) — the runtime moves into containers
+
+- **Date:** 2026-11-26
+- **Status:** Accepted. Superseded at runtime by [ADR-018](ADR-018-containerised-runtime.md)
+
+VoxForge is now deployed on Docker. The interpreter that runs the backend is
+the one in the api image, built from `uv.lock` with `uv sync --frozen`, and the
+"managed virtualenv created on first launch" described above no longer happens
+on a user's machine.
+
+What survives is the development half. `bootstrap.sh` still provisions an
+app-owned 3.11 and the engine environments, because the test suite runs on the
+host: it drives engines as local subprocesses and through the gateway the
+containers use. The 3.11 pin itself also survives, for the same ONNX Runtime
+reason, since the images are built on `python:3.11-slim-bookworm`.

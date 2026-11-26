@@ -3,6 +3,11 @@
 The command-line interface. Scriptable, with JSON output and exit codes that
 mean something (spec §3).
 
+Since M5 it is deployed inside the api container, next to the data it reads
+(ADR-018). From a checkout, `scripts/voxforge <command>` runs it there. File
+arguments must be in `./media`, which the wrapper rewrites to `/media/...`.
+The examples below are written as the CLI sees them.
+
 ## Commands
 
 ```sh
@@ -20,7 +25,7 @@ cat script.txt | voxforge say --voice Narrator --out chapter.wav
 voxforge detect hello.wav
 ```
 
-Arriving later: `transcribe` (M3), `dub` (M5), `batch` (M7), `serve` (M8).
+Arriving later: `transcribe` (M3), `dub` (M6), `batch` (M8), `serve` (M9).
 
 ## Exit codes
 

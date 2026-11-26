@@ -27,7 +27,7 @@ def cmd_transcribe(context: Context, args: object) -> ExitCode:
         reporter.failure(f"no such file: {path}", code="not_found")
         return ExitCode.NOT_FOUND
 
-    manifest = engine_manifest(context.repo_root, kind="asr")
+    manifest = engine_manifest(context.repo_root, kind="asr", settings=context.settings)
     if manifest is None:
         reporter.failure(
             "no speech-recognition engine is available on this platform. "

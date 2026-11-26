@@ -163,7 +163,7 @@ class JobStore:
     def claim_next(self, worker_pid: int) -> JobRecord | None:
         """Take the oldest queued job, or None if there is none.
 
-        FIFO, one at a time. Priorities and concurrency are M9's problem and
+        FIFO, one at a time. Priorities and concurrency are M10's problem and
         inventing them here would be inventing them without a workload.
         """
         with session_scope(self.engine) as session:

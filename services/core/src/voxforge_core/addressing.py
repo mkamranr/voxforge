@@ -5,7 +5,7 @@ thing already been rendered?". The answer has to be stable across runs and
 machines, and it has to change whenever anything that affects the output
 changes. This is the function that decides both.
 
-It lands in M2 rather than M6 because takes are being written now, and a hash
+It lands in M2 rather than M7 because takes are being written now, and a hash
 introduced later would leave every existing row unaddressable.
 """
 

@@ -49,7 +49,7 @@ def cmd_say(context: Context, args: object) -> ExitCode:
         session.expunge(profile)
         profile_id = profile.id
 
-    manifest = engine_manifest(context.repo_root)
+    manifest = engine_manifest(context.repo_root, settings=context.settings)
     if manifest is None:
         reporter.failure(
             "no TTS engine is available on this platform. "

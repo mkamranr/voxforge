@@ -16,7 +16,7 @@ supports:
   # amendment, not a Piper limitation: no permissively licensed CPU ONNX engine
   # clones from a reference clip.
   cloning: false
-  # No natural-language delivery direction. The directorial layer in M6 will
+  # No natural-language delivery direction. The directorial layer in M7 will
   # need a Tier-1 engine for this.
   instruct: false
   # Piper returns one chunk per synthesize() call, so streaming is our sentence
@@ -46,3 +46,7 @@ gated: false
 
 interpreter: services/engines/piper/.venv/bin/python
 worker_module: voxforge_engine_piper
+
+# The container runtime (ADR-018): this engine's gateway, on the compose
+# network. Used instead of `interpreter` when VOXFORGE_RUNTIME=container.
+endpoint: engine-piper:7700

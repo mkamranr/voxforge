@@ -55,6 +55,7 @@ async def dictate(websocket: WebSocket) -> None:
         return
 
     service = resources.transcription
+    scratch_root = resources.settings.scratch_dir
 
     try:
         opening = await websocket.receive_json()
@@ -79,7 +80,12 @@ async def dictate(websocket: WebSocket) -> None:
         if buffer is None or buffer.frames == 0:
             return ""
 
-        with tempfile.TemporaryDirectory(prefix="voxforge-dictate-") as scratch:
+        # On the data volume, not in /tmp: the engine may be in another
+        # container (ADR-018). See ``Settings.scratch_dir``.
+        scratch_root.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(
+            prefix="voxforge-dictate-", dir=scratch_root
+        ) as scratch:
             path = Path(scratch) / "audio.wav"
             write_wav(path, buffer)
             result = service.transcribe(

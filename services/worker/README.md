@@ -7,7 +7,12 @@ engines are. See [ADR-015](../../docs/decisions/ADR-015-worker-process.md).
 from the shared SQLite store, runs their stages, checkpoints as it goes, and
 exits when its parent does.
 
-**M9 (later):** the same worker reached over an authenticated network channel,
+**M5:** deployed inside the api container, still the backend's child, so the
+M4 process tree and its kill tests carry over unchanged and SQLite is opened by
+one container only (ADR-018). It reaches engines through their gateways when
+`VOXFORGE_RUNTIME=container`, which it inherits from the backend.
+
+**M10 (later):** the same worker reached over an authenticated network channel,
 so a second machine can be enrolled as compute. That is why this is a separate
 process now rather than a thread pool -- ADR-015 records the reasoning and the
 cost.

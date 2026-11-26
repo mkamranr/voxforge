@@ -38,3 +38,7 @@ gated: false
 
 interpreter: services/engines/whisper/.venv/bin/python
 worker_module: voxforge_engine_whisper
+
+# The container runtime (ADR-018): this engine's gateway, on the compose
+# network. Used instead of `interpreter` when VOXFORGE_RUNTIME=container.
+endpoint: engine-whisper:7700

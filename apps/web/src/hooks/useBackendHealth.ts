@@ -11,9 +11,9 @@ const STARTUP_INTERVAL_MS = 1_000;
 /**
  * Poll the backend's health endpoint.
  *
- * Polls fast while unreachable -- the Tauri shell spawns the backend as a
- * sidecar and the first seconds after launch are exactly when the UI needs to
- * notice it come up -- then backs off once it answers.
+ * Polls fast while unreachable -- the Tauri shell may be starting the compose
+ * stack (ADR-018) and the moments after it comes up are exactly when the UI
+ * needs to notice -- then backs off once it answers.
  */
 export function useBackendHealth(): {
   health: BackendHealth;

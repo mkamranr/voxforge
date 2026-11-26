@@ -71,7 +71,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--format",
         default="txt",
         choices=["txt", "srt", "vtt"],
-        help="output format. srt and vtt are valid but not subtitle-compliant until M5",
+        help="output format. srt and vtt are valid but not subtitle-compliant until M6",
     )
     transcribe.add_argument("--out", help="write to a file instead of stdout")
     transcribe.add_argument(

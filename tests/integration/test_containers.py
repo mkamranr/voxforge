@@ -1,0 +1,257 @@
+"""The compose stack, for real (ADR-018).
+
+Opt-in: ``VOXFORGE_DOCKER_TESTS=1`` and a Docker daemon that runs Linux
+containers. CI runs this on Linux only -- GitHub's macOS and Windows runners
+cannot run Linux containers, which ADR-018 records as a cost.
+
+One stack per module, under its own compose project name and a free port, torn
+down with its volume however the module ends. The tests that need model
+weights are marked ``requires_network``; the rest prove the boundary and the
+crash behaviour with no downloads at all.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import socket
+import subprocess
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+PROJECT = "voxforge-it"
+
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.skipif(
+        os.environ.get("VOXFORGE_DOCKER_TESTS") != "1"
+        or shutil.which("docker") is None,
+        reason="set VOXFORGE_DOCKER_TESTS=1 on a host with Docker to run",
+    ),
+]
+
+#: A gateway kills its own engine children this way in the crash test. Python,
+#: because the slim image has no pgrep.
+_KILL_GATEWAY = (
+    "import os, signal\n"
+    "for pid in filter(str.isdigit, os.listdir('/proc')):\n"
+    "    if int(pid) == os.getpid():\n"
+    "        continue\n"
+    "    try:\n"
+    "        cmd = open(f'/proc/{pid}/cmdline', 'rb').read()\n"
+    "    except OSError:\n"
+    "        continue\n"
+    "    if b'voxforge_engine_gateway' in cmd:\n"
+    "        os.kill(int(pid), signal.SIGKILL)\n"
+)
+
+
+def _free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
+class Stack:
+    """A running compose project and the means to poke it."""
+
+    def __init__(self, port: int, media: Path) -> None:
+        """Address the stack on ``port``, with ``media`` as the host folder."""
+        self.port = port
+        self.env = {
+            **os.environ,
+            "VOXFORGE_PORT": str(port),
+            "VOXFORGE_MEDIA_DIR": str(media),
+        }
+
+    def compose(self, *args: str, check: bool = True, timeout: float = 900) -> str:
+        result = subprocess.run(  # noqa: S603
+            ["docker", "compose", "-p", PROJECT, *args],  # noqa: S607
+            cwd=ROOT,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+        if check and result.returncode != 0:
+            raise AssertionError(
+                f"docker compose {' '.join(args)} failed:\n{result.stderr}"
+            )
+        return result.stdout
+
+    def run(self, service: str, *argv: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(  # noqa: S603
+            ["docker", "compose", "-p", PROJECT, "exec", "-T", service, *argv],  # noqa: S607
+            cwd=ROOT,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            timeout=600,
+            check=False,
+        )
+
+    def http(self, method: str, path: str, body: object | None = None) -> Any:
+        data = None if body is None else json.dumps(body).encode()
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{self.port}{path}",
+            data=data,
+            method=method,
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
+            return json.loads(response.read() or b"null")
+
+    def healthy(self) -> bool:
+        try:
+            self.http("GET", "/healthz")
+        except (urllib.error.URLError, ConnectionError, OSError):
+            return False
+        return True
+
+    def health_of(self, service: str) -> str:
+        raw = self.compose("ps", "--format", "json", service)
+        rows = [json.loads(line) for line in raw.splitlines() if line.strip()]
+        return str(rows[0].get("Health", "")) if rows else ""
+
+
+def wait_until(predicate: Callable[[], bool], timeout: float = 120.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(1.0)
+    return False
+
+
+@pytest.fixture(scope="module")
+def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
+    media = tmp_path_factory.mktemp("media")
+    running = Stack(_free_port(), media)
+    running.compose("up", "-d", "--build", "--wait", timeout=1800)
+    try:
+        assert wait_until(running.healthy), "api never answered /healthz"
+        yield running
+    finally:
+        running.compose("down", "-v", "--remove-orphans", check=False)
+
+
+class TestBoundary:
+    def test_the_api_answers_on_the_published_port(self, stack: Stack) -> None:
+        assert stack.http("GET", "/healthz") is not None
+
+    def test_the_publish_is_loopback_only(self, stack: Stack) -> None:
+        published = stack.compose("port", "api", str(stack.port)).strip()
+        assert published == f"127.0.0.1:{stack.port}"
+
+    @pytest.mark.parametrize("engine", ["engine-piper", "engine-whisper"])
+    def test_engines_publish_nothing(self, stack: Stack, engine: str) -> None:
+        result = stack.compose("port", engine, "7700", check=False)
+        assert result.strip() in {"", ":0"}
+
+    @pytest.mark.parametrize("engine", ["engine-piper", "engine-whisper"])
+    def test_engines_have_no_route_out(self, stack: Stack, engine: str) -> None:
+        """Spec §9's offline guarantee, structural rather than tested-for."""
+        probe = stack.run(
+            engine,
+            "python",
+            "-c",
+            "import socket; socket.create_connection(('1.1.1.1', 443), timeout=5)",
+        )
+        assert probe.returncode != 0
+
+    @pytest.mark.parametrize("engine", ["engine-piper", "engine-whisper"])
+    def test_engines_report_healthy(self, stack: Stack, engine: str) -> None:
+        assert wait_until(lambda: stack.health_of(engine) == "healthy")
+
+    def test_nothing_runs_as_root(self, stack: Stack) -> None:
+        for service in ("api", "engine-piper", "engine-whisper"):
+            assert stack.run(service, "id", "-u").stdout.strip() == "10001", service
+
+
+class TestCrashes:
+    def test_a_killed_engine_container_comes_back_and_the_api_survives(
+        self, stack: Stack
+    ) -> None:
+        stack.run("engine-piper", "python", "-c", _KILL_GATEWAY)
+        assert stack.healthy(), "an engine crash reached the api"
+        assert wait_until(lambda: stack.health_of("engine-piper") == "healthy")
+
+
+@pytest.mark.requires_network
+class TestWorkloads:
+    """Real engines, real weights. Downloads roughly 200 MB once per run."""
+
+    @pytest.fixture(scope="class")
+    def voice(self, stack: Stack) -> str:
+        for engine, key in (("piper", "en_US-lessac-medium"), ("whisper", "tiny.en")):
+            installed = stack.run("api", "voxforge", "models", "install", engine, key)
+            assert installed.returncode == 0, installed.stderr
+        profile = stack.http(
+            "POST",
+            "/v1/voices",
+            {
+                "name": "Narrator",
+                "engine_id": "piper",
+                "engine_voice_id": "en_US-lessac-medium",
+                "consent_class": "licensed",
+                "consent_reference": "Blizzard Challenge 2011 corpus",
+            },
+        )
+        return str(profile["id"])
+
+    def test_synthesis_and_transcription_cross_the_engine_containers(
+        self, stack: Stack, voice: str
+    ) -> None:
+        take = stack.http(
+            "POST",
+            "/v1/synthesize",
+            {"profile_id": voice, "text": "Hello from inside a container."},
+        )
+        audio = f"/data/takes/{take['id']}.wav"
+        heard = stack.run(
+            "api", "voxforge", "--json", "transcribe", audio, "--model", "tiny.en"
+        )
+        assert heard.returncode == 0, heard.stderr
+        assert "container" in heard.stdout.lower()
+
+    def test_a_killed_api_resumes_its_job_after_restart(
+        self, stack: Stack, voice: str
+    ) -> None:
+        """Gap G3 across a container restart: the last stage, not the start."""
+        text = " ".join(f"This is sentence number {n}." for n in range(1, 41))
+        job = stack.http(
+            "POST",
+            "/v1/jobs",
+            {"kind": "synthesize", "request": {"profile_id": voice, "text": text}},
+        )
+
+        def some_items_done() -> bool:
+            stages = stack.http("GET", f"/v1/jobs/{job['id']}")["stages"]
+            return any(stage["items_done"] >= 2 for stage in stages)
+
+        assert wait_until(some_items_done, timeout=300)
+        stack.compose("kill", "api")
+        stack.compose("up", "-d", "--wait", "api")
+        assert wait_until(stack.healthy)
+
+        def finished() -> bool:
+            return stack.http("GET", f"/v1/jobs/{job['id']}")["state"] in {
+                "succeeded",
+                "failed",
+                "cancelled",
+            }
+
+        assert wait_until(finished, timeout=600)
+        final = stack.http("GET", f"/v1/jobs/{job['id']}")
+        assert final["state"] == "succeeded", final.get("error")
+        events = stack.http("GET", f"/v1/jobs/{job['id']}/events")
+        assert any(event["type"] == "job.recovered" for event in events)

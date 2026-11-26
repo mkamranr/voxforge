@@ -12,11 +12,12 @@ out much later, from the result rather than from an error.
 
 from __future__ import annotations
 
+import os
 import platform
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Final, Literal
 
 import yaml
 
@@ -25,11 +26,20 @@ __all__ = [
     "EngineKind",
     "EngineManifest",
     "ManifestError",
+    "Runtime",
     "current_platform_tag",
+    "engine_runtime",
     "load_manifest",
 ]
 
 EngineKind = str
+
+#: How engines are reached (ADR-018). ``host``: spawned as local subprocesses
+#: from their own virtual environments, which is how the test suite runs them.
+#: ``container``: each behind a gateway in its own container.
+Runtime = Literal["host", "container"]
+
+RUNTIME_ENV: Final[str] = "VOXFORGE_RUNTIME"
 
 
 class ManifestError(ValueError):
@@ -82,6 +92,10 @@ class EngineManifest:
     interpreter: str = ""
     #: Module the worker is started as, e.g. ``voxforge_engine_piper``.
     worker_module: str = ""
+    #: ``host:port`` of this engine's gateway in the container runtime
+    #: (ADR-018), e.g. ``engine-piper:7700``. Only one of ``interpreter`` and
+    #: ``endpoint`` is used, and the runtime decides which.
+    endpoint: str = ""
     #: Directory the manifest was loaded from.
     source_dir: Path = field(default=Path(), compare=False)
 
@@ -114,6 +128,23 @@ class EngineManifest:
             if getattr(required, name) and not getattr(self.supports, name):
                 missing.append(name)
         return tuple(missing)
+
+
+def engine_runtime(environ: dict[str, str] | None = None) -> Runtime:
+    """The runtime engines are reached through, from ``VOXFORGE_RUNTIME``.
+
+    Unset means ``host``. Anything other than the two known values is an
+    error rather than a fallback: guessing ``host`` inside a container would
+    look for an interpreter that is not there and report *that*, which points
+    nowhere near the typo that caused it.
+    """
+    source = os.environ if environ is None else environ
+    value = source.get(RUNTIME_ENV, "host").strip().lower() or "host"
+    if value == "host":
+        return "host"
+    if value == "container":
+        return "container"
+    raise ManifestError(f"{RUNTIME_ENV} must be 'host' or 'container', got {value!r}")
 
 
 def current_platform_tag() -> str:
@@ -182,5 +213,6 @@ def load_manifest(path: Path) -> EngineManifest:
         vram_gb_min=float(memory.get("vram_gb_min", 0)),
         interpreter=str(raw.get("interpreter", "")),
         worker_module=str(raw.get("worker_module", "")),
+        endpoint=str(raw.get("endpoint", "")),
         source_dir=path.parent,
     )

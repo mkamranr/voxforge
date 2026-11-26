@@ -10,7 +10,8 @@ not have.
 from __future__ import annotations
 
 import sys
-from collections.abc import Iterator
+import threading
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -27,6 +28,46 @@ from voxforge_core.synthesis import SynthesisService
 
 FAKE_DIR = Path(__file__).resolve().parent / "fake_engine"
 SPEC: ModelSpec = CATALOG[0]
+
+#: The engine gateway is stdlib-only and not a workspace member (ADR-018), so
+#: tests that run engines behind it import it from source.
+GATEWAY_SRC = Path(__file__).resolve().parents[2] / "engines" / "gateway" / "src"
+if str(GATEWAY_SRC) not in sys.path:
+    sys.path.insert(0, str(GATEWAY_SRC))
+
+#: Starts a gateway in front of a fake engine module; returns its endpoint.
+GatewayFactory = Callable[[str], str]
+
+
+@pytest.fixture
+def engine_gateway() -> Iterator[GatewayFactory]:
+    """Run fake engines behind a real gateway on a real socket.
+
+    The container runtime with the containers taken away: the same gateway
+    code each engine image runs as its entrypoint, bound to loopback on a free
+    port. Shut down however the test ends.
+    """
+    from voxforge_engine_gateway.server import GatewayConfig, GatewayServer
+
+    servers: list[GatewayServer] = []
+
+    def start(module: str) -> str:
+        config = GatewayConfig(
+            argv=(sys.executable, "-m", module),
+            cwd=FAKE_DIR,
+            # Generous: several tests restart an engine in quick succession.
+            max_sessions=4,
+            grace_seconds=2.0,
+        )
+        server = GatewayServer(("127.0.0.1", 0), config)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        servers.append(server)
+        return f"127.0.0.1:{server.port}"
+
+    yield start
+    for server in servers:
+        server.shutdown()
+        server.server_close()
 
 
 @pytest.fixture

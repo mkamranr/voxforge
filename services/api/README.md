@@ -1,10 +1,22 @@
 # `voxforge-api`
 
 FastAPI transport layer. Binds `127.0.0.1` only (spec §7); there is no `--host`
-flag, and adding one is an M8 decision gated behind the share-PIN and API-key
+flag, and adding one is an M9 decision gated behind the share-PIN and API-key
 work.
 
 ## Run
+
+Deployed, it is the `api` service in `compose.yaml`, built from this
+directory's `Dockerfile` together with core, the worker, and the CLI
+(ADR-018):
+
+```sh
+docker compose up -d api            # http://127.0.0.1:8756
+```
+
+Inside the container it binds the container's own interfaces, and the host
+publish is `127.0.0.1` only (`Settings.bind_host`). For development against
+host engines:
 
 ```sh
 uv run voxforge-api                 # http://127.0.0.1:8756

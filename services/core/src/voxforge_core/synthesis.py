@@ -330,7 +330,12 @@ class SynthesisService:
         engine = self._engine()
         engine.call(Method.LOAD, {"model_path": str(model_path)})
 
-        with tempfile.TemporaryDirectory(prefix="voxforge-synth-") as scratch:
+        # On the data volume, not in /tmp: the engine may be in another
+        # container (ADR-018). See ``Settings.scratch_dir``.
+        self.settings.scratch_dir.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(
+            prefix="voxforge-synth-", dir=self.settings.scratch_dir
+        ) as scratch:
             output = Path(scratch) / "out.wav"
             response = engine.call(
                 Method.SYNTHESIZE,

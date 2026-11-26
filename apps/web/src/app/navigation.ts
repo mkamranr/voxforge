@@ -23,8 +23,8 @@ export const SECTIONS: readonly Section[] = [
   { id: "synthesize", path: "/synthesize", labelKey: "synthesize", descriptionKey: "synthesize", milestone: "M2" },
   { id: "transcribe", path: "/transcribe", labelKey: "transcribe", descriptionKey: "transcribe", milestone: "M3" },
   { id: "jobs", path: "/jobs", labelKey: "jobs", descriptionKey: "jobs", milestone: "M4" },
-  { id: "dub", path: "/dub", labelKey: "dub", descriptionKey: "dub", milestone: "M5" },
-  { id: "library", path: "/library", labelKey: "library", descriptionKey: "library", milestone: "M7" },
+  { id: "dub", path: "/dub", labelKey: "dub", descriptionKey: "dub", milestone: "M6" },
+  { id: "library", path: "/library", labelKey: "library", descriptionKey: "library", milestone: "M8" },
   { id: "settings", path: "/settings", labelKey: "settings", descriptionKey: "settings", milestone: "M2" },
 ];
 

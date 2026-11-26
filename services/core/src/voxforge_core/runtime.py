@@ -26,7 +26,12 @@ from voxforge_core.engines.registry import EngineRegistry
 from voxforge_core.models.manager import ModelManager
 from voxforge_core.synthesis import SynthesisService
 
-__all__ = ["EngineServices", "build_engine_services", "find_repo_root"]
+__all__ = [
+    "EngineServices",
+    "build_engine_services",
+    "engines_root",
+    "find_repo_root",
+]
 
 logger = logging.getLogger("voxforge.runtime")
 
@@ -34,14 +39,22 @@ logger = logging.getLogger("voxforge.runtime")
 def find_repo_root() -> Path:
     """Walk up to the repository root, for locating engine directories.
 
-    Development-only, like the equivalent in the Tauri shell. A packaged build
-    ships engines at a known location; that packaging is M9 work.
+    Locates engine sources for the host runtime. The container runtime sets
+    ``Settings.engines_dir`` instead, because the api image carries the
+    manifests rather than the repository (ADR-018).
     """
     current = Path(__file__).resolve()
     for parent in current.parents:
         if (parent / "pnpm-workspace.yaml").is_file():
             return parent
     return Path.cwd()
+
+
+def engines_root(settings: Settings, repo_root: Path) -> Path:
+    """Where engine manifests are discovered: the setting, else the repository."""
+    if settings.engines_dir is not None:
+        return settings.engines_dir
+    return repo_root / "services" / "engines"
 
 
 def _first_runnable(registry: EngineRegistry, kind: str) -> EngineManifest | None:
@@ -109,7 +122,7 @@ def build_engine_services(
     repo_root = find_repo_root()
     registry = EngineRegistry()
     try:
-        registry.discover(repo_root / "services" / "engines")
+        registry.discover(engines_root(settings, repo_root))
     except (ManifestError, OSError) as error:
         # A broken manifest must not prevent startup: the user still needs the
         # settings screens that would let them fix it.

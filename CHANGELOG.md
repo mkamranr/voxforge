@@ -6,6 +6,81 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### M5 — Containerised deployment
+
+A milestone the specification did not have. Deployment on Docker became a
+requirement after M4, and it was inserted before dubbing so the three engines
+dubbing adds are built as containers from the start. Every later milestone
+moved down by one.
+
+#### Added
+
+- **`docker compose up` runs everything**: an api container (the backend, its
+  job worker as a child process, and the CLI) and one container per engine
+  ([ADR-018](docs/decisions/ADR-018-containerised-runtime.md)).
+- **An engine gateway**, stdlib-only, as every engine image's entrypoint. It
+  spawns the unchanged engine module once per connection and kills it when the
+  connection ends, which carries M0's parent-death pipe across a socket. The
+  engine's stderr and exit code travel back behind control-character prefixes
+  no JSON line can start with, so a crash still arrives with its explanation.
+- **A second engine transport with the same contract.**
+  `voxforge_core.engines.remote.RemoteProcess` presents a gateway connection
+  with the shape of a `Popen`, so the supervisor's crash, timeout, and desync
+  handling is shared rather than rewritten. The whole supervisor test suite now
+  runs against both transports.
+- **The boundary as a unit test.** `tests/unit/test_compose.py` fails if the api
+  is ever published beyond `127.0.0.1`, if an engine publishes a port or joins
+  a network with a route out, if anything is privileged or keeps a capability,
+  or if a base image is not pinned by digest. It was checked against a mutated
+  `compose.yaml` and fails as it should.
+- **The desktop shell starts the stack** and says why when it cannot: Docker
+  missing, Docker stopped, still building images, or docker's own error. The
+  UI shows the reason in place of "unreachable".
+- **`scripts/voxforge`** runs the CLI inside the api container, rewriting
+  paths in `./media`, the one read-only host folder the containers can see.
+- **Container integration tests**, opt-in locally (`VOXFORGE_DOCKER_TESTS=1`)
+  and a CI job on Linux. They cover the loopback publish, engines with no route
+  out, non-root containers, a killed engine container, a killed api resuming
+  its job, and real synthesis and transcription across containers.
+- **`docs/install-docker.md`** and **ADR-018**, with amendments to ADR-003 and
+  ADR-011 rather than edits to them.
+
+#### Fixed
+
+- **Engine side-channel files were written to the backend's `/tmp`.**
+  Synthesis and dictation handed the engine a path in the system temporary
+  directory, which in the container runtime exists only in the backend's
+  container, so every synthesis behind a gateway would have failed. Those
+  files now go to `Settings.scratch_dir` on the shared volume, and a test
+  asserts the location. Found by asking, for every path in an engine message,
+  which container can open it.
+
+#### Changed
+
+- The backend binds the container's interfaces inside a container
+  (`Settings.bind_host`, derived from `VOXFORGE_RUNTIME`, still not a setting).
+  On a host nothing changed: loopback only, with no variable that widens it.
+- Milestones after M4 are renumbered: dubbing is M6, hardening is M11.
+
+#### Known limitations
+
+- **None of the images has been built yet.** The development machine for M5
+  had neither Docker nor a Rust toolchain. The Dockerfiles, `compose.yaml`, the
+  container tests, and the shell's Rust changes all run for the first time in
+  CI. Everything that could be checked without them was: 82 new Python tests,
+  the compose boundary test, and the web suite.
+- **No GPU override.** The Tier-0 images have no CUDA libraries and Tier 0 is
+  CPU-only, so a `compose.cuda.yaml` would advertise a capability nothing has.
+  It arrives with the Tier-1 engines in M10.
+- **Containers cannot use Apple's GPU**, so on macOS everything is CPU-only.
+- **Docker Desktop is now a prerequisite** on macOS and Windows. That is heavy
+  for the non-technical user in spec §1, and M11's onboarding has to carry it.
+- **`/v1/transcribe` takes a path inside the container.** Host files reach it
+  only through `./media`. Upload routes arrive with dubbing in M6.
+- **A packaged desktop app needs a checkout** (or `VOXFORGE_COMPOSE_FILE`)
+  until M9 publishes images.
+- **Image sizes are unmeasured.** The README says "several GB" and no more.
+
 ### M4 — Job engine
 
 #### Added

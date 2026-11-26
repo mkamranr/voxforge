@@ -167,7 +167,7 @@ class JobStage(Base):
     #: A stage whose recorded hash matches the one computed on resume has
     #: already been run against these exact inputs and is skipped. When an
     #: input changes the hash changes and the stage runs again -- which is the
-    #: same mechanism M6's incremental re-dub needs (gap G1).
+    #: same mechanism M7's incremental re-dub needs (gap G1).
     checkpoint_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     #: Whatever the next stage needs from this one, as JSON. Written in the

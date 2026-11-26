@@ -63,7 +63,7 @@ class TestExtractedSeams:
         """A staged take must be addressable identically to a direct one.
 
         If these diverged, a job's checkpoint would never match a take the
-        one-shot path had already produced, and M6's incremental re-dub would
+        one-shot path had already produced, and M7's incremental re-dub would
         silently re-render everything.
         """
         request = SynthesisRequest(profile_id=profile, text="Hello there.")

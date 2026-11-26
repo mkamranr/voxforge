@@ -15,6 +15,7 @@ from voxforge_core.config import Settings
 from voxforge_core.db.base import create_database_engine
 from voxforge_core.db.models import Base
 from voxforge_core.engines.registry import EngineRegistry
+from voxforge_core.runtime import engines_root
 
 __all__ = ["Context", "engine_manifest", "repo_root"]
 
@@ -58,7 +59,7 @@ def repo_root() -> Path:
 
     Development-only, matching the equivalent in the backend and the Tauri
     shell. A packaged build ships engines at a known location; that packaging
-    is M9 work.
+    is M10 work.
     """
     for parent in Path(__file__).resolve().parents:
         if (parent / "pnpm-workspace.yaml").is_file():
@@ -66,10 +67,17 @@ def repo_root() -> Path:
     return Path.cwd()
 
 
-def engine_manifest(root: Path, kind: str = "tts") -> object | None:
-    """The first engine of ``kind`` that runs on this platform."""
+def engine_manifest(
+    root: Path, kind: str = "tts", settings: Settings | None = None
+) -> object | None:
+    """The first engine of ``kind`` that runs on this platform.
+
+    Discovered where the backend discovers them, so the CLI inside the api
+    container finds the image's manifests rather than a repository that is
+    not there (ADR-018).
+    """
     registry = EngineRegistry()
-    directory = root / "services" / "engines"
+    directory = engines_root(settings or Settings(), root)
     if not directory.is_dir():
         return None
     registry.discover(directory)

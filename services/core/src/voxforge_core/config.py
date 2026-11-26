@@ -2,8 +2,16 @@
 
 The backend binds to loopback only (spec section 7). That is deliberately not
 configurable here: the two gates for non-loopback access -- a per-session share
-PIN for consumption routes and a durable API key for everything -- land in M8,
+PIN for consumption routes and a durable API key for everything -- land in M9,
 and until they exist there must be no way to expose the process to a network.
+
+**The container runtime (ADR-018) does not change that boundary; it moves it.**
+Inside a container, loopback is the container's own, which nothing outside can
+reach -- so the backend binds every interface *of the container*, and the
+boundary becomes the port publish in ``compose.yaml``, which names
+``127.0.0.1`` and is held to it by a test. The bind address is derived from the
+runtime rather than being a setting, so there is still no variable that widens
+it on the host.
 """
 
 from __future__ import annotations
@@ -17,16 +25,26 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from voxforge_core.paths import default_data_dir
 
-__all__ = ["DEFAULT_PORT", "LOOPBACK_HOST", "Settings", "get_settings"]
+__all__ = [
+    "CONTAINER_BIND_HOST",
+    "DEFAULT_PORT",
+    "LOOPBACK_HOST",
+    "Settings",
+    "get_settings",
+]
 
-#: The only address the backend ever binds. See module docstring.
+#: The only address the backend ever binds on a host. See module docstring.
 LOOPBACK_HOST: Final[str] = "127.0.0.1"
+
+#: Every interface of the *container* -- not of the host. See module docstring.
+CONTAINER_BIND_HOST: Final[str] = "0.0.0.0"  # noqa: S104
 
 #: Chosen to sit outside the IANA ephemeral range and away from common dev
 #: ports (3000, 5173, 8000, 8080) so a stray VoxForge process is identifiable.
 DEFAULT_PORT: Final[int] = 8756
 
 LogLevel = Literal["debug", "info", "warning", "error", "critical"]
+Runtime = Literal["host", "container"]
 
 
 class Settings(BaseSettings):
@@ -55,6 +73,16 @@ class Settings(BaseSettings):
 
     log_level: LogLevel = Field(default="info")
 
+    engines_dir: Path | None = Field(
+        default=None,
+        description=(
+            "Directory holding one sub-directory per engine, each with a "
+            "manifest.yaml. Unset means services/engines in the repository. "
+            "The api image sets it, because it ships the manifests and not "
+            "the repository (ADR-018)."
+        ),
+    )
+
     json_logs: bool = Field(
         default=False,
         description="Structured JSON logs, behind a flag per gap G6.",
@@ -70,6 +98,15 @@ class Settings(BaseSettings):
         ),
     )
 
+    runtime: Runtime = Field(
+        default="host",
+        description=(
+            "How the backend and its engines are deployed (ADR-018). "
+            "`container` is set by the images; `host` is the test suite and "
+            "a developer running the backend from a virtual environment."
+        ),
+    )
+
     manage_worker: bool = Field(
         default=True,
         description=(
@@ -82,8 +119,19 @@ class Settings(BaseSettings):
 
     @property
     def host(self) -> str:
-        """Always loopback. Not a setting -- see the module docstring."""
+        """Always loopback: the address clients use. Not a setting."""
         return LOOPBACK_HOST
+
+    @property
+    def bind_host(self) -> str:
+        """The address the server binds, derived from the runtime.
+
+        Loopback on a host. Inside a container, every interface of the
+        container, because the container's loopback is unreachable from
+        anywhere -- including from the host port publish that is the real
+        boundary there.
+        """
+        return CONTAINER_BIND_HOST if self.runtime == "container" else LOOPBACK_HOST
 
     @property
     def base_url(self) -> str:
@@ -120,6 +168,17 @@ class Settings(BaseSettings):
         """Root for application and pipeline logs."""
         return self.data_dir / "logs"
 
+    @property
+    def scratch_dir(self) -> Path:
+        """Transient files handed to an engine: the audio side channel.
+
+        Under the data directory rather than the system temp directory,
+        because in the container runtime the engine runs in another container
+        and sees only the shared volume (ADR-018). A path in the backend's own
+        ``/tmp`` would name a file the engine cannot open.
+        """
+        return self.data_dir / "scratch"
+
     @field_validator("data_dir")
     @classmethod
     def _resolve_data_dir(cls, value: Path) -> Path:
@@ -140,6 +199,7 @@ class Settings(BaseSettings):
             self.voices_dir,
             self.takes_dir,
             self.logs_dir,
+            self.scratch_dir,
         ):
             directory.mkdir(parents=True, exist_ok=True)
 

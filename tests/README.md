@@ -5,8 +5,9 @@ Cross-cutting tests. Tests for a single package live beside it — see
 
 | Directory | Contents | State |
 |---|---|---|
-| `unit/` | Environment invariants (venv, interpreter, no torch) | M0 |
-| `integration/` | Full pipeline on a 30-second fixture, resume-after-kill, offline | M4/M5 |
+| `unit/` | Environment invariants (venv, interpreter, no torch); the compose boundary | M0, M5 |
+| `integration/` | Full pipeline on a 30-second fixture, resume-after-kill, offline | M4/M6 |
+| `integration/test_containers.py` | The compose stack for real. Opt-in: `VOXFORGE_DOCKER_TESTS=1`, Linux + Docker | M5 |
 | `e2e/` | Playwright: first run, clone, dub, dictation | M1 onward |
 | `fixtures/` | Small, license-cleared assets | — |
 

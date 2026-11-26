@@ -153,7 +153,7 @@ class TestShippedWhisperManifest:
         """The one place Tier 0 exceeds what spec §5 expected.
 
         §5 assigns word timestamps to a Tier-1 engine. Tier 0 having them is
-        what lets M5's dubbing derive segment timings without a second ASR, so
+        what lets M6's dubbing derive segment timings without a second ASR, so
         it is asserted rather than left as a happy accident.
         """
         assert whisper.supports.word_timestamps is True

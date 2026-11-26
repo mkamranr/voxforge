@@ -3,6 +3,7 @@ import { NavLink, Outlet } from "react-router";
 
 import { BackendStatus } from "@/components/BackendStatus";
 import { useBackendHealth } from "@/hooks/useBackendHealth";
+import { useShellStartup } from "@/hooks/useShellStartup";
 import { cx } from "@/ui/cx";
 
 import styles from "./AppShell.module.css";
@@ -15,6 +16,7 @@ const MAIN_ID = "main-content";
 export function AppShell(): React.JSX.Element {
   const { t } = useTranslation();
   const { health, refresh } = useBackendHealth();
+  const startup = useShellStartup(health.state === "unreachable");
 
   return (
     <div className={styles.shell}>
@@ -52,7 +54,7 @@ export function AppShell(): React.JSX.Element {
           </ul>
 
           <div className={styles.navFooter}>
-            <BackendStatus health={health} onRetry={refresh} />
+            <BackendStatus health={health} onRetry={refresh} startup={startup} />
           </div>
         </nav>
 

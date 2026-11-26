@@ -52,7 +52,7 @@ def _utcnow() -> datetime:
 class VoiceProfile(Base):
     """A voice the user has configured, with how they came by it.
 
-    In M2 a profile names a fixed engine voice plus delivery settings. From M9,
+    In M2 a profile names a fixed engine voice plus delivery settings. From M10,
     when cloning arrives, a cloned voice becomes a fourth kind of source without
     the shape of this table changing -- see the ADR-004 amendment.
     """
@@ -157,7 +157,7 @@ class Take(Base):
     engine_id: Mapped[str] = mapped_column(String(64), nullable=False)
     engine_voice_id: Mapped[str] = mapped_column(String(128), nullable=False)
 
-    #: Content address over text, voice, engine, and parameters. M6's
+    #: Content address over text, voice, engine, and parameters. M7's
     #: incremental re-dub keys off exactly this, so it exists from the start.
     params_hash: Mapped[str] = mapped_column(String(64), nullable=False)
 
@@ -235,7 +235,7 @@ class Transcript(Base):
     Segments and their word timings live in a JSON column rather than in their
     own table. That is a deliberate choice for M3: nothing yet joins against a
     segment, and a table with no join to serve is a table whose shape is being
-    guessed at. M5's dubbing pipeline is what will need segments as rows --
+    guessed at. M6's dubbing pipeline is what will need segments as rows --
     keyed by content address for gap G1's incremental re-dub -- and it will know
     the shape by then.
     """

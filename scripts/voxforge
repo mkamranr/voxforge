@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+#
+# Run the voxforge CLI inside the api container (ADR-018).
+#
+#   scripts/voxforge models install piper en_US-lessac-medium
+#   scripts/voxforge say --voice Narrator "Hello."
+#   scripts/voxforge transcribe media/interview.wav
+#   scripts/voxforge jobs list
+#
+# The CLI reads the database directly -- by design, since M4: the moment you
+# want `jobs` is the moment the backend is misbehaving -- and the database lives
+# on the container's data volume. So the CLI runs where the data is.
+#
+# A file argument inside the media folder (VOXFORGE_MEDIA_DIR, default
+# ./media) is rewritten to its path inside the container, /media/<name>. That
+# folder is mounted read-only; files anywhere else on the host are not visible
+# to the container, and the CLI will say "no such file".
+#
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MEDIA_DIR="${VOXFORGE_MEDIA_DIR:-$REPO_ROOT/media}"
+
+if ! command -v docker >/dev/null 2>&1; then
+  echo "error: docker is not installed. See docs/install-docker.md." >&2
+  exit 1
+fi
+
+media_root=""
+if [ -d "$MEDIA_DIR" ]; then
+  media_root="$(cd "$MEDIA_DIR" && pwd -P)"
+fi
+
+args=()
+for arg in "$@"; do
+  if [ -n "$media_root" ] && [ -f "$arg" ]; then
+    resolved="$(cd "$(dirname "$arg")" && pwd -P)/$(basename "$arg")"
+    case "$resolved" in
+      "$media_root"/*)
+        args+=("/media/${resolved#"$media_root"/}")
+        continue
+        ;;
+    esac
+  fi
+  args+=("$arg")
+done
+
+# -T unless stdin is a terminal, so `echo text | scripts/voxforge say ...`
+# streams stdin into the container instead of allocating a TTY.
+tty_flag=(-T)
+if [ -t 0 ] && [ -t 1 ]; then
+  tty_flag=()
+fi
+
+exec docker compose --file "$REPO_ROOT/compose.yaml" exec "${tty_flag[@]}" api \
+  voxforge "${args[@]}"

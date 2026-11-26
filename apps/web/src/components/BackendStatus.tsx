@@ -1,6 +1,10 @@
 import { useTranslation } from "react-i18next";
 
 import type { BackendHealth } from "@/api/health";
+import type { ShellStartup } from "@/api/shell";
+
+/** How to start the stack by hand (ADR-018). */
+const START_COMMAND = "docker compose up -d";
 
 /**
  * Backend connection state.
@@ -13,9 +17,12 @@ import type { BackendHealth } from "@/api/health";
 export function BackendStatus({
   health,
   onRetry,
+  startup = null,
 }: {
   health: BackendHealth;
   onRetry: () => void;
+  /** The desktop shell's account of why the backend is not up, if any. */
+  startup?: ShellStartup | null;
 }): React.JSX.Element {
   const { t } = useTranslation();
 
@@ -24,7 +31,7 @@ export function BackendStatus({
       <h2 id="backend-status-heading">{t("backend.heading")}</h2>
 
       <p role="status" aria-live="polite">
-        {describe(health, t)}
+        {describe(health, startup, t)}
       </p>
 
       {health.state === "ok" || health.state === "incompatible" ? (
@@ -60,20 +67,45 @@ export function BackendStatus({
 type Translate = ReturnType<typeof useTranslation>["t"];
 
 /** The single human-readable sentence for each state. */
-function describe(health: BackendHealth, t: Translate): string {
+function describe(
+  health: BackendHealth,
+  startup: ShellStartup | null,
+  t: Translate,
+): string {
   switch (health.state) {
     case "checking":
       return t("backend.checking");
     case "ok":
       return t("backend.connected");
     case "unreachable":
-      return `${t("backend.unreachable")} — ${t("backend.unreachableHint", {
-        command: "uv run voxforge-api",
-      })}`;
+      return `${t("backend.unreachable")} — ${explainUnreachable(startup, t)}`;
     case "incompatible":
       return `${t("backend.incompatible")} — ${t("backend.incompatibleDetail", {
         expected: health.expected,
         actual: health.info.version,
       })}`;
+  }
+}
+
+/**
+ * Why the backend is unreachable, as an instruction.
+ *
+ * The shell's reason wins when there is one. In a browser, or before the shell
+ * has looked, the generic hint names the command that starts the stack.
+ */
+function explainUnreachable(startup: ShellStartup | null, t: Translate): string {
+  switch (startup?.state) {
+    case "starting":
+      return t("backend.starting");
+    case "docker-missing":
+      return t("backend.dockerMissing");
+    case "docker-stopped":
+      return t("backend.dockerStopped");
+    case "no-compose-file":
+      return t("backend.noComposeFile", { command: START_COMMAND });
+    case "failed":
+      return t("backend.startFailed", { detail: startup.detail });
+    default:
+      return t("backend.unreachableHint", { command: START_COMMAND });
   }
 }

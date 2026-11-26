@@ -5,7 +5,7 @@ The settings and db fixtures come from conftest.py.
 Backed by a stub service rather than a real ASR engine: what is under test is
 the staging -- what gets addressed, what gets skipped, what the cleanup stage
 does to a stored transcript -- and none of that needs a model to answer. The
-engine itself has its own tests, and the M10 eval harness will measure accuracy.
+engine itself has its own tests, and the M11 eval harness will measure accuracy.
 """
 
 from __future__ import annotations

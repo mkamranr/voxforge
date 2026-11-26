@@ -39,7 +39,35 @@ describe("BackendStatus", () => {
 
     const status = screen.getByRole("status");
     expect(status).toHaveTextContent("Not reachable");
-    expect(status).toHaveTextContent("voxforge-api");
+    expect(status).toHaveTextContent("docker compose up -d");
+  });
+
+  it.each([
+    [{ state: "starting" } as const, "first start builds images"],
+    [{ state: "docker-missing" } as const, "Docker is not installed"],
+    [{ state: "docker-stopped" } as const, "not running"],
+    [{ state: "no-compose-file" } as const, "VOXFORGE_COMPOSE_FILE"],
+    [{ state: "failed", detail: "port is already allocated" } as const, "already allocated"],
+  ])("explains the shell's reason when it has one: %o", (startup, expected) => {
+    render(
+      <BackendStatus
+        health={{ state: "unreachable", reason: "Failed to fetch" }}
+        onRetry={vi.fn()}
+        startup={startup}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(expected);
+  });
+
+  it("ignores the shell once the backend answers", () => {
+    render(
+      <BackendStatus
+        health={{ state: "ok", info: INFO }}
+        onRetry={vi.fn()}
+        startup={{ state: "docker-missing" }}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Connected");
   });
 
   it("names both versions on a mismatch", () => {

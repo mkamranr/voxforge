@@ -57,8 +57,30 @@ jobs:
       - run: uv sync --python ${{ matrix.python }}
       - run: uv run ruff format --check .
       - run: uv run ruff check .
-      - run: uv run mypy services/api/src services/core/src services/worker/src cli/src
+      - run: uv run mypy services/api/src services/core/src services/worker/src cli/src services/engines/gateway/src
       - run: uv run pytest -q
+
+  # ADR-018: the stack as it is deployed. Linux only -- GitHub's macOS and
+  # Windows runners cannot run Linux containers, and that is recorded as a cost
+  # rather than worked around.
+  containers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync
+      - run: docker compose config --quiet
+      - run: docker compose build
+      # Builds and starts the stack, proves the boundary (loopback publish,
+      # engines with no route out, non-root), kills an engine and the api
+      # mid-job, and runs real synthesis and transcription across containers.
+      - run: uv run pytest tests/integration/test_containers.py -v
+        env:
+          VOXFORGE_DOCKER_TESTS: "1"
+      - if: failure()
+        run: docker compose -p voxforge-it logs --no-color --tail 200
 
   # Gap G9: axe on every route, in both themes and both writing directions,
   # plus the keyboard and layout behaviour that jsdom cannot express.

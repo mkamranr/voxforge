@@ -3,6 +3,12 @@
 ADR-011: a crashing engine must not take down the backend. The supervisor turns
 a dead subprocess into a reported error with the engine's stderr attached,
 which is the difference between a diagnosable failure and a timeout.
+
+ADR-018 adds a second transport. In the ``host`` runtime the engine is a local
+subprocess; in the ``container`` runtime it is a connection to the engine's
+gateway, presented by :class:`~voxforge_core.engines.remote.RemoteProcess` with
+the same shape as ``Popen``. Everything below ``start`` -- crash reporting,
+timeouts, desync detection -- is shared, so both transports fail the same way.
 """
 
 from __future__ import annotations
@@ -15,7 +21,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
-from voxforge_core.engines.manifest import EngineManifest
+from voxforge_core.engines.manifest import EngineManifest, Runtime, engine_runtime
 from voxforge_core.engines.protocol import (
     Method,
     Request,
@@ -23,6 +29,7 @@ from voxforge_core.engines.protocol import (
     decode_response,
     encode_request,
 )
+from voxforge_core.engines.remote import RemoteProcess
 
 __all__ = ["EngineCrashError", "EngineProcess", "EngineTimeoutError"]
 
@@ -66,13 +73,21 @@ class EngineProcess:
         *,
         repo_root: Path,
         default_timeout: float = 120.0,
+        runtime: Runtime | None = None,
+        connect_timeout: float = 10.0,
     ) -> None:
-        """Prepare a supervisor. The process is not started until `start`."""
+        """Prepare a supervisor. The process is not started until `start`.
+
+        ``runtime`` defaults to ``VOXFORGE_RUNTIME`` (see
+        :func:`~voxforge_core.engines.manifest.engine_runtime`).
+        """
         self.manifest = manifest
         self.repo_root = repo_root
         self.default_timeout = default_timeout
+        self.runtime: Runtime = runtime if runtime is not None else engine_runtime()
+        self.connect_timeout = connect_timeout
 
-        self._process: subprocess.Popen[str] | None = None
+        self._process: subprocess.Popen[str] | RemoteProcess | None = None
         self._next_id = 0
         self._lock = threading.Lock()
         self._stderr_tail: deque[str] = deque(maxlen=_STDERR_LINES)
@@ -94,25 +109,10 @@ class EngineProcess:
         if self.running:
             return
 
-        interpreter = self._interpreter()
-        if not interpreter.is_file():
-            raise EngineCrashError(
-                self.manifest.id,
-                f"interpreter not found at {interpreter}. "
-                f"Run `bash scripts/bootstrap.sh` to create engine environments.",
-                None,
-            )
-
-        # An argv vector, never a shell string (spec §7).
-        self._process = subprocess.Popen(  # noqa: S603
-            [str(interpreter), "-m", self.manifest.worker_module],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            bufsize=1,
-            cwd=str(self.manifest.source_dir),
-        )
+        if self.runtime == "container":
+            self._process = self._connect()
+        else:
+            self._process = self._spawn()
 
         # Drained on a thread. Left unread, a full stderr pipe blocks the engine
         # mid-write and presents as a hang rather than as an error.
@@ -123,6 +123,51 @@ class EngineProcess:
             daemon=True,
         )
         self._stderr_thread.start()
+
+    def _connect(self) -> RemoteProcess:
+        """Open a session with the engine's gateway (ADR-018)."""
+        if not self.manifest.endpoint:
+            raise EngineCrashError(
+                self.manifest.id,
+                "no endpoint in this engine's manifest, so it cannot run in the "
+                "container runtime. Add `endpoint: <service>:<port>` to its "
+                "manifest.yaml, or unset VOXFORGE_RUNTIME to run it locally.",
+                None,
+            )
+        try:
+            return RemoteProcess(
+                self.manifest.endpoint, connect_timeout=self.connect_timeout
+            )
+        except (OSError, ValueError) as error:
+            raise EngineCrashError(
+                self.manifest.id,
+                f"cannot reach the engine gateway at {self.manifest.endpoint}: "
+                f"{error}. Is its container running? "
+                f"`docker compose ps` lists them.",
+                None,
+            ) from error
+
+    def _spawn(self) -> subprocess.Popen[str]:
+        """Start the engine as a local subprocess (ADR-011)."""
+        interpreter = self._interpreter()
+        if not interpreter.is_file():
+            raise EngineCrashError(
+                self.manifest.id,
+                f"interpreter not found at {interpreter}. "
+                f"Run `bash scripts/bootstrap.sh` to create engine environments.",
+                None,
+            )
+
+        # An argv vector, never a shell string (spec §7).
+        return subprocess.Popen(  # noqa: S603
+            [str(interpreter), "-m", self.manifest.worker_module],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            bufsize=1,
+            cwd=str(self.manifest.source_dir),
+        )
 
     def _drain_stderr(self) -> None:
         process = self._process
@@ -152,6 +197,20 @@ class EngineProcess:
             if stream is not None:
                 with suppress(OSError):
                     stream.close()
+        if isinstance(process, RemoteProcess):
+            process.close()
+
+    def _collect_stderr(self) -> str:
+        """The stderr tail, once the drain thread has caught up.
+
+        The engine's last words arrive just before its stdout ends, but the
+        drain thread may not have read them yet when the reply loop notices
+        the end. A short join closes that race for both transports.
+        """
+        thread = self._stderr_thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=1.0)
+        return self.stderr_tail
 
     def stop(self, *, timeout: float = 5.0) -> None:
         """Ask the engine to exit, then insist.
@@ -259,7 +318,7 @@ class EngineProcess:
             # Read the tail before discarding: closing stderr ends the drain
             # thread, and the engine's last words are usually the whole
             # explanation.
-            stderr = self.stderr_tail
+            stderr = self._collect_stderr()
             self._discard_process()
             raise EngineCrashError(self.manifest.id, stderr, returncode)
 

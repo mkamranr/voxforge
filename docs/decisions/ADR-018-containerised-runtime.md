@@ -1,6 +1,6 @@
 # ADR-018 — VoxForge runs on Docker containers
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-26
 - **Milestone:** M5
 - **Amends:** [ADR-003](ADR-003-python-env-strategy.md), [ADR-011](ADR-011-engine-process-isolation.md)
@@ -88,3 +88,30 @@ It lands before dubbing, because dubbing adds three more engines.
 - **ADR-003's "managed interpreter on first launch" no longer applies at
   runtime.** Host venvs remain only as a developer convenience for running
   tests.
+
+## As built (M5)
+
+Where the implementation differs from the decision above, and why:
+
+- **One parametrised engine Dockerfile**, `services/engines/Dockerfile` with
+  `--build-arg ENGINE=<id>`, not one Dockerfile per engine. Every engine image
+  has the same shape, and copies of that shape would drift.
+- **No `compose.cuda.yaml` yet.** An override granting a GPU to images built on
+  `python:slim` would be a false claim: there are no CUDA libraries in them,
+  and Tier 0 is CPU-only. GPU images arrive with the Tier-1 engines that can
+  use them (M10). Shipping a GPU switch before then would be advertising a
+  capability nothing has.
+- **A host file can reach the containers only through `./media`**, mounted
+  read-only at `/media`. `/v1/transcribe` still takes a path, and in the
+  container runtime that means a path inside the container. Upload routes
+  arrive with dubbing (M6), which needs them for video anyway.
+- **Side-channel files moved to `Settings.scratch_dir`** on the shared volume.
+  Synthesis and dictation previously used the system temporary directory, which
+  in the container runtime is visible only to the backend's container. That bug
+  would have failed every synthesis behind a gateway, and a test now asserts the
+  location.
+- **A packaged desktop app needs a repository checkout** (or
+  `VOXFORGE_COMPOSE_FILE`) until M9 publishes images, because compose builds
+  them from source. The shell reports "no compose file" instead of
+  surfacing a docker error.
+

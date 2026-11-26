@@ -5,19 +5,20 @@ dubbing, system-wide dictation, and long-form narration. Everything a hosted
 voice API does, except the audio never leaves your machine unless you explicitly
 send it somewhere. No account, no API key, no credits.
 
-> **Status: M4 — the job engine.** It makes audio, it reads audio, and long
-> work now survives being killed: jobs checkpoint per sentence, so `kill -9`
-> forty minutes into a narration costs one sentence rather than the render.
-> **It cannot clone a voice, and dictation is not system-wide** — both explained
-> below. It cannot dub yet. See the [roadmap](#roadmap).
+> **Status: M5 — runs on Docker.** The backend and each speech engine now run
+> in their own container ([ADR-018](docs/decisions/ADR-018-containerised-runtime.md)),
+> and the desktop app starts them. It makes audio, it reads audio, and long work
+> survives being killed. **It cannot clone a voice, and dictation is not
+> system-wide** — both explained below. It cannot dub yet. See the
+> [roadmap](#roadmap).
 
 ## What works today
 
 | | |
 |---|---|
-| Tauri v2 desktop shell | ✅ opens, spawns and supervises the backend |
+| Docker deployment | ✅ api + one container per engine, loopback-only publish, no engine egress |
+| Tauri v2 desktop shell | ✅ starts the compose stack, says why when it cannot |
 | FastAPI backend | ✅ `GET /healthz`, loopback only |
-| Managed Python env | ✅ uv-provisioned CPython 3.11, system Python untouched |
 | Design system | ✅ 15 primitives, two-layer tokens, dark and light |
 | Text to speech | ✅ Piper, CPU-only, real-time factor 0.297 |
 | Streaming playback | ✅ first chunk in ~0.06 s |
@@ -26,12 +27,12 @@ send it somewhere. No account, no API key, no credits.
 | Speech to text | ✅ Whisper, CPU-only, 3–12× realtime |
 | Live dictation | ✅ global shortcut, overlay, clipboard |
 | Transcript cleanup | ✅ rules pass, optional local LLM endpoint |
-| Subtitle export | ⚠️ valid SRT/VTT, **compliance rules land in M5** |
+| Subtitle export | ⚠️ valid SRT/VTT, **compliance rules land in M6** |
 | Durable job queue | ✅ survives `kill -9`, resumes at the sentence it reached |
 | Job timeline | ✅ live progress per stage, in the app and the terminal |
 | Metrics and traces | ✅ in-process behind a flag, **nothing is ever sent** |
 | `voxforge` CLI | ✅ `say`, `transcribe`, `detect`, `voices`, `models`, `jobs` |
-| **Voice cloning** | ❌ **not until M9** — see below |
+| **Voice cloning** | ❌ **not until M10** — see below |
 | **System-wide dictation** | ❌ clipboard, not keystroke injection — see below |
 | Languages | ✅ English, Arabic (RTL), German |
 | Accessibility | ✅ axe clean on every route × 2 themes × 2 directions |
@@ -42,33 +43,37 @@ send it somewhere. No account, no API key, no credits.
 
 | | |
 |---|---|
+| **To run** | |
+| Docker | Docker Desktop 4.30+ (macOS, Windows) or Engine 24+ with Compose v2 (Linux) — [install guide](docs/install-docker.md) |
+| Disk | several GB of images (unmeasured), plus ~300 MB of models. ≥ 60 GB before M10. |
+| **To develop** | |
 | OS | macOS 10.15+, Windows 10+, Linux with glibc 2.31+ |
 | Node | 22.12–22.x (see `.nvmrc`) |
 | Rust | 1.77.2+ (1.97.1 pinned in `rust-toolchain.toml`) |
-| Python | none needed — uv provisions its own 3.11 |
-| [uv](https://docs.astral.sh/uv/) | required; bootstrap prints install commands |
-| Disk | ~8 GB for the toolchain, plus ~300 MB of models. ≥ 60 GB before M9. |
+| [uv](https://docs.astral.sh/uv/) | for the test suite only; the app itself runs in containers |
 
 ## Quick start
 
 ```sh
-bash scripts/bootstrap.sh    # provision CPython 3.11 and the engine environments
+docker compose up -d         # backend + engines; the first run builds images
 pnpm install
-pnpm tauri dev               # window + Vite + backend
+pnpm tauri dev               # window + Vite; starts the stack itself if it is down
 ```
 
-Then, from the command line:
+Then, from the command line. `scripts/voxforge` runs the CLI inside the api
+container, where the data is. Files you pass it must be in `./media`, the one
+host folder the containers can read ([details](docs/install-docker.md#your-files)):
 
 ```sh
-voxforge models install piper en_US-lessac-medium
-voxforge voices add Narrator --model en_US-lessac-medium \
+scripts/voxforge models install piper en_US-lessac-medium
+scripts/voxforge voices add Narrator --model en_US-lessac-medium \
   --consent licensed --consent-reference "Blizzard Challenge 2011 corpus"
-voxforge say "Hello from VoxForge." --voice Narrator --out hello.wav
-voxforge detect hello.wav
+scripts/voxforge say "Hello from VoxForge." --voice Narrator
 
-voxforge models install whisper base
-voxforge transcribe hello.wav
-voxforge transcribe hello.wav --format srt --out hello.srt
+scripts/voxforge models install whisper base
+cp ~/Recordings/hello.wav media/
+scripts/voxforge transcribe media/hello.wav
+scripts/voxforge transcribe media/hello.wav --format srt
 ```
 
 Long work runs as a job. Inspect the queue without needing the backend up —
@@ -76,9 +81,9 @@ the CLI reads the database directly, because the moment you want it is usually
 the moment something is wrong:
 
 ```sh
-voxforge jobs list                 # what is queued, running, or finished
-voxforge jobs show <id>            # every stage, and how far each one got
-voxforge jobs events <id>          # the full timeline, replayed
+scripts/voxforge jobs list         # what is queued, running, or finished
+scripts/voxforge jobs show <id>    # every stage, and how far each one got
+scripts/voxforge jobs events <id>  # the full timeline, replayed
 ```
 
 Press **Cmd/Ctrl+Shift+D** anywhere to dictate into an overlay.
@@ -86,14 +91,15 @@ Press **Cmd/Ctrl+Shift+D** anywhere to dictate into an overlay.
 Backend only:
 
 ```sh
-uv run voxforge-api
+docker compose up -d
 curl http://127.0.0.1:8756/healthz
+docker compose logs -f api
 ```
 
 UI in a real browser, with real devtools:
 
 ```sh
-bash scripts/dev.sh          # backend + Vite, no desktop shell
+bash scripts/dev.sh          # compose stack + Vite, no desktop shell
 ```
 
 ## Checks
@@ -103,6 +109,15 @@ bash scripts/ci-local.sh     # everything CI runs — the gate for a milestone
 ```
 
 Individually: `uv run pytest`, `pnpm --recursive test`, `cargo test --workspace`.
+The Python suite runs on the host (`uv sync` first) and needs no Docker. It
+drives engines as local subprocesses *and* through the same gateway the
+containers use, so both transports are held to one contract.
+
+Building and running the actual stack is opt-in, like the browser tests:
+
+```sh
+VOXFORGE_DOCKER_TESTS=1 bash scripts/ci-local.sh   # Linux, with Docker
+```
 
 End-to-end and the accessibility audit are opt-in locally, because they build
 the app and drive a real browser:
@@ -118,13 +133,16 @@ CI runs them unconditionally.
 
 These are architectural, not aspirational — each has a test or a gate behind it.
 
-- **Loopback only.** The backend binds `127.0.0.1` and `Settings.host` is a
-  property, not a field, so no environment variable can widen it. The two gates
-  for non-loopback access arrive in M8.
-- **The system Python is never touched.** uv provisions its own interpreter;
-  `tests/unit/test_environment.py` asserts it.
-- **No orphaned processes.** The backend exits when the shell dies, by pipe EOF
-  rather than by hoping a destructor runs. Tested against `SIGKILL`.
+- **Loopback only.** On a host the backend binds `127.0.0.1` and no variable
+  can widen it. In Docker the boundary is the port publish, which names
+  `127.0.0.1` and is held there by `tests/unit/test_compose.py`. The two gates
+  for non-loopback access arrive in M9.
+- **Engines have no network.** They sit on an internal Docker network with no
+  route out, so spec §9's offline guarantee is structural for them.
+- **No orphaned processes.** An engine lives exactly as long as the connection
+  that started it: the gateway kills it when the backend goes away, however it
+  goes away. Inside the api container the worker still exits on pipe EOF
+  rather than by hoping a destructor runs.
 - **Argv, never shell strings.** Subprocess arguments are vectors; a path
   containing `; rm -rf $HOME` is inert and tested to survive verbatim.
 - **Path traversal is guarded centrally.** `voxforge_core.paths.safe_join`,
@@ -132,10 +150,11 @@ These are architectural, not aspirational — each has a test or a gate behind i
 - **CPU is the first-class path.** Tier 0 is ONNX and runs without a GPU
   ([ADR-004](docs/decisions/ADR-004-tier0-cpu-engine-tier.md)). Measured at 3.4×
   faster than realtime on a 2016 Intel laptop.
-- **Engines run in their own process and their own environment.** A crashing
+- **Engines run in their own container and their own environment.** A crashing
   engine is a reported error, not a dead backend, and one engine's dependency
   pins are not the whole application's
-  ([ADR-011](docs/decisions/ADR-011-engine-process-isolation.md)).
+  ([ADR-011](docs/decisions/ADR-011-engine-process-isolation.md),
+  [ADR-018](docs/decisions/ADR-018-containerised-runtime.md)).
 - **Engine dependencies cannot collide.** Two engines currently run with
   incompatible pins of both `onnxruntime` and NumPy's major version, and
   neither reaches the backend.
@@ -163,7 +182,7 @@ These are architectural, not aspirational — each has a test or a gate behind i
 
 **There is no voice cloning.** Every permissively licensed CPU engine is
 fixed-speaker — they synthesize a voice that ships with the model, and take no
-reference clip. Cloning arrives with the Tier-1 GPU engine in M9. A "voice
+reference clip. Cloning arrives with the Tier-1 GPU engine in M10. A "voice
 profile" today means a chosen voice, saved settings, and a consent record. The
 reasoning is in the
 [ADR-004 amendment](docs/decisions/ADR-004-tier0-cpu-engine-tier.md).
@@ -171,7 +190,7 @@ reasoning is in the
 **Piper sounds like Piper.** It is a VITS-class model and audibly synthetic next
 to a modern GPU model. Good enough to build a pipeline against; not good enough
 for the specification's "professionally dubbed" bar. No claim is made about that
-bar until the M10 eval harness produces a number.
+bar until the M11 eval harness produces a number.
 
 **Dictation is not system-wide.** A global shortcut opens an overlay, and the
 text goes to your clipboard — one keystroke short of appearing where your cursor
@@ -183,7 +202,7 @@ than arriving as a convenience.
 [ADR-013](docs/decisions/ADR-013-dictation-scope.md) has the reasoning.
 
 **Subtitles are valid, not compliant.** SRT and VTT export works. The Netflix
-line-length and reading-rate rules in the specification are enforced from M5,
+line-length and reading-rate rules in the specification are enforced from M6,
 and the export carries a header saying so rather than letting you find out from
 a rejected delivery.
 
@@ -221,12 +240,17 @@ rather than estimated.
 | **M2** | Synthesize: Tier-0 TTS, voice profiles, consent, watermarking | done |
 | **M3** | Transcribe + dictate | done |
 | **M4** | Job engine: queue, checkpointing, resume, metrics | done |
-| M5 | Dubbing v1 | |
-| M6 | Incremental re-dub + directorial layer | |
-| M7 | Long-form: EPUB/PDF import, `.m4b` export | |
-| M8 | Interop: OpenAI-compatible API, MCP, headless, Docker | |
-| M9 | Extensibility: plugin SDK, Tier-1 engines, remote workers | |
-| M10 | Hardening: eval harness, onboarding, a11y audit, signed installers | |
+| **M5** | Containerised deployment: one container per engine | done |
+| M6 | Dubbing v1 | |
+| M7 | Incremental re-dub + directorial layer | |
+| M8 | Long-form: EPUB/PDF import, `.m4b` export | |
+| M9 | Interop: OpenAI-compatible API, MCP, `.voxproj`, published images | |
+| M10 | Extensibility: plugin SDK, Tier-1 engines, remote workers | |
+| M11 | Hardening: eval harness, onboarding, a11y audit, signed installers | |
+
+M5 was inserted when Docker deployment became a requirement; every later
+milestone moved down by one. Plans and ADRs written before then keep the
+numbering they were written with.
 
 ## Troubleshooting
 
@@ -249,17 +273,19 @@ Chrome via the `chrome` channel, which is configured automatically. The WebKit
 pass runs only in CI.
 
 **Backend not reachable in the UI**
-Check `curl http://127.0.0.1:8756/healthz`. If the shell could not start it, the
-usual cause is that `scripts/bootstrap.sh` has not been run, so
-`.venv/bin/voxforge-api` does not exist.
+The status panel says why when the desktop app knows: Docker missing, Docker
+stopped, still building images, or the compose error itself. Otherwise check
+`docker compose ps` and `curl http://127.0.0.1:8756/healthz`. More in the
+[Docker guide](docs/install-docker.md#troubleshooting).
 
 ## Documentation
 
 | | |
 |---|---|
 | [SPEC.md](SPEC.md) | What is being built, and why. The document every plan cites. |
+| [docs/install-docker.md](docs/install-docker.md) | Running the stack: requirements, your files, what is exposed, removing everything. |
 | [docs/STRUCTURE.md](docs/STRUCTURE.md) | Directory map, the three workspaces, process lifetime, engine isolation. |
-| [docs/decisions/](docs/decisions/README.md) | 17 ADRs, indexed. Every non-obvious choice, with the option that was rejected and the cost accepted. |
+| [docs/decisions/](docs/decisions/README.md) | 18 ADRs, indexed. Every non-obvious choice, with the option that was rejected and the cost accepted. |
 | [docs/plans/](docs/plans/README.md) | One plan per milestone, written before the code and committed alongside it. |
 | [docs/benchmarks.md](docs/benchmarks.md) | Measured numbers, the machine they came from, and an explicit list of what is *not* measured. |
 | [CHANGELOG.md](CHANGELOG.md) | Per milestone: added, fixed, proven, learned. |

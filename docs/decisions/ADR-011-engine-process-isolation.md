@@ -64,3 +64,29 @@ speaking newline-delimited JSON over stdin and stdout.
   requests and unloading only on idle timeout.
 - This is the largest new surface in M2 and the most likely source of
   flakiness. Named as a risk in the plan rather than discovered later.
+
+## Amendment (M5) — the boundary becomes a container
+
+- **Date:** 2026-11-26
+- **Status:** Accepted. See [ADR-018](ADR-018-containerised-runtime.md)
+
+In the deployed runtime each engine is a container, not a host subprocess with
+a host virtualenv. The decision above is otherwise intact, deliberately:
+
+- **The protocol and the engine packages did not change.** A stdlib-only
+  gateway in each engine image spawns the unchanged engine module once per
+  connection and bridges the socket to its stdin and stdout.
+- **Crash reporting survives the hop.** The engine's stderr and exit code
+  travel back on the same socket behind control-character prefixes, so "exited
+  with code 3" still arrives with the engine's last words attached. The
+  supervisor test suite runs in full over both transports to prove it.
+- **The parent-death pipe becomes connection-death.** The gateway kills its
+  engine when the connection closes, whether that was a clean shutdown, a
+  SIGKILLed backend, or a dropped network.
+- **Process-group kills become unnecessary** for engines: `init: true` gives
+  each container a PID 1 that reaps and forwards signals.
+
+The cost recorded above, "per-engine virtual environments cost disk", becomes
+per-engine images sharing a base layer. Their size is not yet measured:
+there was no Docker on the development machine when M5 was written, and an
+estimate would be a number nobody had seen.

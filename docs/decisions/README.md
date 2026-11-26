@@ -13,7 +13,7 @@ what disproved it both survive.
 |---|---|---|---|
 | [001](ADR-001-license.md) | AGPL-3.0-or-later, Apache-2.0 for the plugin SDK | M0 | |
 | [002](ADR-002-tauri-vs-electron.md) | Tauri v2 over Electron | M0 | Cost: WebView variance across platforms |
-| [003](ADR-003-python-env-strategy.md) | uv-provisioned CPython, app-owned venv | M0 | **Amended:** 3.12 → 3.11, no ONNX wheel for macOS x86_64 |
+| [003](ADR-003-python-env-strategy.md) | uv-provisioned CPython, app-owned venv | M0 | **Amended:** 3.12 → 3.11, no ONNX wheel for macOS x86_64. **Amended (M5):** runtime moves into containers |
 | [004](ADR-004-tier0-cpu-engine-tier.md) | Tier 0 is ONNX/GGUF on CPU | M0 | **Amended:** Tier 0 does not clone at all |
 | [005](ADR-005-gallery-route-not-storybook.md) | A gallery route, not Storybook | M1 | |
 | [006](ADR-006-css-modules-and-tokens.md) | CSS Modules and custom properties | M1 | |
@@ -21,14 +21,14 @@ what disproved it both survive.
 | [008](ADR-008-tier0-tts-engine.md) | Piper as the Tier-0 TTS engine | M2 | Licence checked against PyPI, not recalled |
 | [009](ADR-009-watermarking-scheme.md) | In-house spread-spectrum watermark | M2 | With an explicit threat model and what it does *not* survive |
 | [010](ADR-010-persistence.md) | SQLAlchemy 2.0 and Alembic over SQLite | M2 | |
-| [011](ADR-011-engine-process-isolation.md) | Each engine is a separate process and environment | M2 | The dependency conflict that forced it is recorded |
+| [011](ADR-011-engine-process-isolation.md) | Each engine is a separate process and environment | M2 | **Amended (M5):** the process boundary becomes a container |
 | [012](ADR-012-tier0-asr-engine.md) | faster-whisper as the Tier-0 ASR engine | M3 | |
 | [013](ADR-013-dictation-scope.md) | Dictation is overlay-and-clipboard, not keystroke injection | M3 | The line, and why it is not crossed casually |
 | [014](ADR-014-cleanup-endpoint.md) | Transcript cleanup: local rules, optional endpoint | M3 | Address classification, fail-closed |
 | [015](ADR-015-worker-process.md) | Jobs run in a separate worker process | M4 | Cost: the process tree becomes three deep |
 | [016](ADR-016-job-store.md) | Job store, event log, content-addressed checkpoints | M4 | Per-item checkpointing goes past what the spec asks |
 | [017](ADR-017-observability.md) | Observability with no exporter | M4 | An absent transport, not a disabled one |
-| [018](ADR-018-containerised-runtime.md) | Docker containers: one per engine, desktop connects to compose | M5 | **Proposed.** Amends 003 and 011; cost: Docker Desktop, no MPS |
+| [018](ADR-018-containerised-runtime.md) | Docker containers: one per engine, desktop connects to compose | M5 | Amends 003 and 011. Cost: Docker Desktop as a prerequisite, no MPS |
 
 ## Writing one
 

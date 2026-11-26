@@ -22,6 +22,11 @@
     "connected": "Verbunden",
     "unreachable": "Nicht erreichbar",
     "unreachableHint": "Mit {{command}} starten",
+    "starting": "Die Backend-Container werden gestartet. Beim ersten Start werden Images gebaut; das kann einige Minuten dauern.",
+    "dockerMissing": "Docker ist nicht installiert. VoxForge betreibt sein Backend in Docker – installieren Sie Docker Desktop und versuchen Sie es erneut.",
+    "dockerStopped": "Docker ist installiert, läuft aber nicht. Starten Sie Docker Desktop und versuchen Sie es erneut.",
+    "noComposeFile": "Es wurde keine Compose-Datei zum Starten gefunden. Setzen Sie VOXFORGE_COMPOSE_FILE oder führen Sie {{command}} im Repository aus.",
+    "startFailed": "Das Backend konnte nicht gestartet werden: {{detail}}",
     "incompatible": "Versionskonflikt",
     "incompatibleDetail": "Diese Oberfläche erwartet Backend {{expected}}, das Backend meldet jedoch {{actual}}.",
     "version": "Version",
@@ -141,7 +146,7 @@
     "none": "Noch nichts transkribiert.",
     "suspect_one": "{{count}} Abschnitt könnte erfunden sein",
     "suspect_other": "{{count}} Abschnitte könnten erfunden sein",
-    "subtitleCaveat": "SRT und VTT sind hier gültige Untertiteldateien, aber Zeilenlänge und Lesegeschwindigkeit werden erst ab M5 geprüft."
+    "subtitleCaveat": "SRT und VTT sind hier gültige Untertiteldateien, aber Zeilenlänge und Lesegeschwindigkeit werden erst ab M6 geprüft."
   },
   "jobs": {
     "caption": "Wartende und aktuelle Aufträge",

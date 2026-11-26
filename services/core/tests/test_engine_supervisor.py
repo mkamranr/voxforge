@@ -3,11 +3,17 @@
 ADR-011: "a crashing engine must not take down the backend". These tests kill,
 hang, and confuse a stand-in engine and assert the supervisor turns each into a
 reported error rather than a hang or an exception escaping upward.
+
+Every lifecycle and failure test runs twice: once with the engine as a local
+subprocess, and once behind the engine gateway over a socket, which is how the
+container runtime reaches it (ADR-018). One suite, so the two transports cannot
+drift into failing differently.
 """
 
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
@@ -29,8 +35,22 @@ from voxforge_core.engines.supervisor import (
 FAKE_DIR = Path(__file__).resolve().parent / "fake_engine"
 
 
-@pytest.fixture
-def fake_manifest() -> EngineManifest:
+@pytest.fixture(params=["host", "container"])
+def fake_manifest(
+    request: pytest.FixtureRequest,
+    monkeypatch: pytest.MonkeyPatch,
+    engine_gateway: Callable[[str], str],
+) -> EngineManifest:
+    """The fake engine, reached through whichever runtime is being tested."""
+    manifest = _base_manifest()
+    if request.param == "container":
+        monkeypatch.setenv("VOXFORGE_RUNTIME", "container")
+        return replace(manifest, endpoint=engine_gateway("worker"))
+    monkeypatch.setenv("VOXFORGE_RUNTIME", "host")
+    return manifest
+
+
+def _base_manifest() -> EngineManifest:
     return EngineManifest(
         id="fake",
         kind="tts",
@@ -102,14 +122,12 @@ class TestLifecycle:
         engine.stop()
         assert not engine.running
 
-    def test_a_missing_interpreter_says_what_to_run(
-        self, fake_manifest: EngineManifest
-    ) -> None:
+    def test_a_missing_interpreter_says_what_to_run(self) -> None:
         # The likeliest cause is that bootstrap has not been run, so the error
         # says that rather than reporting a bare ENOENT.
-        broken = replace(fake_manifest, interpreter="/nonexistent/python")
+        broken = replace(_base_manifest(), interpreter="/nonexistent/python")
         with pytest.raises(EngineCrashError, match="bootstrap"):
-            broken_process = EngineProcess(broken, repo_root=FAKE_DIR)
+            broken_process = EngineProcess(broken, repo_root=FAKE_DIR, runtime="host")
             broken_process.start()
 
 

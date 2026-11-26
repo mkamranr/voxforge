@@ -1,0 +1,25 @@
+# Build context hygiene. Every image is built from the repository root, so
+# without this each build would send node_modules, target/, and every .venv
+# to the daemon -- gigabytes, and a host interpreter's venv copied into a
+# Linux image would be worse than useless.
+.git
+**/.venv
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/node_modules
+target
+apps
+packages
+docs
+tests
+**/tests
+data
+media
+.voxforge
+**/*.onnx
+**/*.gguf
+**/*.bin
+**/*.safetensors

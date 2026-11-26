@@ -1,0 +1,99 @@
+# VoxForge on Docker (ADR-018).
+#
+#   docker compose up -d            build if needed, start everything
+#   docker compose ps               api and one container per engine
+#   docker compose logs -f engine-whisper
+#
+# The boundary is in this file, and tests/unit/test_compose.py holds it there:
+#   - the api port is published on 127.0.0.1 only -- never 0.0.0.0;
+#   - engines publish nothing and sit on an internal network with no route out;
+#   - nothing is privileged, every capability is dropped, root filesystems are
+#     read-only.
+
+name: voxforge
+
+x-hardening: &hardening
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  # A real PID 1 that reaps zombies and forwards signals, so a stopped
+  # container stops its engine children too.
+  init: true
+  restart: unless-stopped
+
+services:
+  api:
+    <<: *hardening
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    image: voxforge/api:${VOXFORGE_VERSION:-dev}
+    environment:
+      VOXFORGE_PORT: ${VOXFORGE_PORT:-8756}
+      VOXFORGE_OBSERVABILITY: ${VOXFORGE_OBSERVABILITY:-false}
+      VOXFORGE_JSON_LOGS: ${VOXFORGE_JSON_LOGS:-false}
+    ports:
+      # Loopback only (spec §7). The share-PIN and API-key gates that would
+      # justify anything wider arrive in M9.
+      - "127.0.0.1:${VOXFORGE_PORT:-8756}:${VOXFORGE_PORT:-8756}"
+    volumes:
+      - voxforge-data:/data
+      # Host files to transcribe, readable as /media/<name> inside the
+      # container. Read-only: nothing here writes into the user's folders.
+      - ${VOXFORGE_MEDIA_DIR:-./media}:/media:ro
+    networks:
+      - engines
+      # The only network with a route out, and only the api is on it: model
+      # downloads (ADR-018), plus the optional cleanup endpoint (ADR-014).
+      - egress
+    depends_on:
+      # Started, not healthy: a broken engine must not keep the settings
+      # screens that would let the user fix it from loading.
+      engine-piper:
+        condition: service_started
+      engine-whisper:
+        condition: service_started
+
+  engine-piper:
+    <<: *hardening
+    build:
+      context: .
+      dockerfile: services/engines/Dockerfile
+      args:
+        ENGINE: piper
+    image: voxforge/engine-piper:${VOXFORGE_VERSION:-dev}
+    volumes:
+      - voxforge-data:/data
+    networks:
+      - engines
+
+  engine-whisper:
+    <<: *hardening
+    build:
+      context: .
+      dockerfile: services/engines/Dockerfile
+      args:
+        ENGINE: whisper
+    image: voxforge/engine-whisper:${VOXFORGE_VERSION:-dev}
+    volumes:
+      - voxforge-data:/data
+    networks:
+      - engines
+
+networks:
+  engines:
+    # No route out. Engines receive model paths on the shared volume and never
+    # need the network, which is also spec §9's offline guarantee made
+    # structural rather than tested-for.
+    internal: true
+  egress: {}
+
+volumes:
+  # A named volume rather than a bind mount: on macOS and Windows a bind mount
+  # crosses into the Docker VM, where SQLite locking is unreliable and every
+  # read is slow.
+  voxforge-data: {}

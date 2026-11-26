@@ -108,7 +108,7 @@ def test_resuming_does_not_add_a_second_started_event(store: JobStore) -> None:
 
 
 def test_a_changed_input_reopens_a_completed_stage(store: JobStore) -> None:
-    """The same mechanism M6's incremental re-dub needs (gap G1).
+    """The same mechanism M7's incremental re-dub needs (gap G1).
 
     Changing the text changes the content address, so the stage is no longer
     considered done. Nothing about this is resume-specific -- which is the

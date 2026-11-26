@@ -151,7 +151,7 @@ async def export_transcript(
     """Export as txt, json, srt, or vtt.
 
     SRT and VTT here are *valid*, not *compliant*: spec §3's line-length and
-    reading-rate rules are M5's subtitle segmentation work. The response says
+    reading-rate rules are M6's subtitle segmentation work. The response says
     so in a header rather than letting a caller assume otherwise.
     """
     with session_scope(resources.db) as session:

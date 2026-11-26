@@ -22,6 +22,11 @@
     "connected": "متصل",
     "unreachable": "غير متاح",
     "unreachableHint": "شغّله باستخدام {{command}}",
+    "starting": "جارٍ تشغيل حاويات الخادم الخلفي. يبني التشغيل الأول الصور وقد يستغرق عدة دقائق.",
+    "dockerMissing": "Docker غير مثبّت. يشغّل VoxForge خادمه الخلفي داخل Docker — ثبّت Docker Desktop ثم أعد المحاولة.",
+    "dockerStopped": "Docker مثبّت لكنه لا يعمل. شغّل Docker Desktop ثم أعد المحاولة.",
+    "noComposeFile": "لم يُعثر على ملف compose لتشغيله. اضبط VOXFORGE_COMPOSE_FILE أو نفّذ {{command}} من المستودع.",
+    "startFailed": "تعذّر تشغيل الخادم الخلفي: {{detail}}",
     "incompatible": "عدم تطابق الإصدار",
     "incompatibleDetail": "تتوقع هذه الواجهة الإصدار {{expected}} من الخادم، لكن الخادم يُبلغ عن {{actual}}.",
     "version": "الإصدار",
@@ -157,7 +162,7 @@
     "suspect_few": "{{count}} مقاطع قد تكون مُختلقة",
     "suspect_many": "{{count}} مقطعًا قد تكون مُختلقة",
     "suspect_other": "{{count}} مقطع قد يكون مُختلقًا",
-    "subtitleCaveat": "ملفا SRT وVTT هنا صالحان، لكن طول السطر وسرعة القراءة لا يُفرضان حتى المرحلة M5."
+    "subtitleCaveat": "ملفا SRT وVTT هنا صالحان، لكن طول السطر وسرعة القراءة لا يُفرضان حتى المرحلة M6."
   },
   "jobs": {
     "caption": "المهام في الانتظار والمهام الأخيرة",

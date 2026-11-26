@@ -15,7 +15,7 @@ fact to match what happened.
 | [M2](M2.md) | Synthesize: Tier-0 TTS, voice profiles, consent, watermarking | ✅ |
 | [M3](M3.md) | Transcribe and dictate, transcript cleanup | ✅ |
 | [M4](M4.md) | Job engine: queue, checkpoints, resume, cancellation, telemetry | ✅ |
-| [M5](M5.md) | Containerised deployment: one container per engine, desktop connects to compose | awaiting approval |
+| [M5](M5.md) | Containerised deployment: one container per engine, desktop connects to compose | ✅ |
 | M6 | Dubbing v1 | planned |
 | M7 | Incremental re-dub and the directorial layer | planned |
 | M8 | Long-form: EPUB/PDF import, `.m4b` export | planned |

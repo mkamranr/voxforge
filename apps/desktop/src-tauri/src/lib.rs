@@ -1,25 +1,43 @@
 //! VoxForge desktop shell.
 //!
-//! M0 scope: open a window, spawn the backend in development, and expose the
-//! endpoint to the UI. Tray, global shortcut, and auto-update are later
-//! milestones and are deliberately absent.
+//! Opens the window, registers the dictation shortcut, and makes sure the
+//! backend is reachable. Since M5 the backend is a Docker compose stack
+//! (ADR-018): the shell starts it if it is down and reports precisely why when
+//! it cannot, but it no longer owns a Python process. Tray and auto-update are
+//! later milestones and are deliberately absent.
 
 pub mod backend;
 pub mod dictation;
+pub mod docker;
 
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use backend::{resolve_port, BackendProcess};
+use backend::{resolve_port, Startup};
 use tauri::Manager;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 /// Shell state shared with commands.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct AppState {
-    /// `None` when the backend was started outside the app, which is the normal
-    /// case when a developer already has `uv run voxforge-api` in a terminal.
-    backend: Mutex<Option<BackendProcess>>,
+    /// What the shell knows about the backend. Read by the UI, so "unreachable"
+    /// can say *why*: Docker missing, Docker stopped, or still starting.
+    startup: Mutex<Startup>,
+    /// The compose file the shell would start, if one was found.
+    compose_file: Option<PathBuf>,
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        let repo_root = find_repo_root();
+        Self {
+            startup: Mutex::new(Startup::NotChecked),
+            compose_file: backend::locate_compose_file(
+                std::env::var(backend::COMPOSE_FILE_ENV).ok().as_deref(),
+                repo_root.as_deref(),
+            ),
+        }
+    }
 }
 
 /// The port the UI should talk to.
@@ -48,33 +66,30 @@ fn hide_dictation(app: tauri::AppHandle) -> Result<(), String> {
     dictation::hide_overlay(&app).map_err(|error| error.to_string())
 }
 
-/// Whether this shell owns the backend process.
-///
-/// The UI uses this to decide whether "start the backend yourself" is useful
-/// advice: when the shell owns it, telling the user to run a terminal command
-/// would be wrong.
+/// What the shell knows about the backend: starting, started, or why not.
 #[tauri::command]
 #[allow(
     clippy::needless_pass_by_value,
     reason = "tauri::command requires State by value; a reference does not compile"
 )]
-fn backend_is_managed(state: tauri::State<'_, AppState>) -> bool {
-    lock_backend(&state.backend).is_some()
+fn backend_startup(state: tauri::State<'_, AppState>) -> Startup {
+    lock(&state.startup).clone()
 }
 
-/// Lock the backend slot, recovering from poisoning.
+/// Lock a mutex, recovering from poisoning.
 ///
-/// A poisoned mutex means some other thread panicked while holding it. The slot
-/// holds one optional child handle, so there is no invariant left to be broken;
-/// refusing to shut the child down here would leak the process, which is worse.
-fn lock_backend(slot: &Mutex<Option<BackendProcess>>) -> MutexGuard<'_, Option<BackendProcess>> {
+/// A poisoned mutex means some other thread panicked while holding it. These
+/// hold plain values with no invariant to break, and refusing to read them
+/// would leave the UI with no explanation at all.
+fn lock<T>(slot: &Mutex<T>) -> MutexGuard<'_, T> {
     slot.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Walk up from the executable to find the repository root.
+/// Walk up from the working directory to find the repository root.
 ///
-/// Development only. A packaged build ships a sidecar binary instead and never
-/// takes this path; that packaging lands in M2.
+/// Its `compose.yaml` is what the shell starts. Until M9 publishes images,
+/// compose builds them from the repository, so there is nothing to start
+/// without one -- `VOXFORGE_COMPOSE_FILE` can point elsewhere.
 fn find_repo_root() -> Option<PathBuf> {
     let mut dir = std::env::current_dir().ok()?;
     loop {
@@ -110,35 +125,27 @@ pub fn run() {
         )
         .invoke_handler(tauri::generate_handler![
             backend_port,
-            backend_is_managed,
+            backend_startup,
             show_dictation,
             hide_dictation
         ])
         .setup(|app| {
             let port = resolve_port(std::env::var("VOXFORGE_PORT").ok().as_deref());
 
-            // Only self-start in development. If a backend is already running,
-            // the UI's health poll finds it and this is a no-op that logs.
-            if cfg!(debug_assertions) {
-                match find_repo_root() {
-                    Some(root) => match BackendProcess::start_dev(&root, port) {
-                        Ok(process) => {
-                            let state = app.state::<AppState>();
-                            let mut guard = lock_backend(&state.backend);
-                            *guard = Some(process);
-                        }
-                        Err(error) => {
-                            eprintln!(
-                                "voxforge: could not start the backend ({error}). \
-                                 Start it manually with `uv run voxforge-api`."
-                            );
-                        }
-                    },
-                    None => {
-                        eprintln!("voxforge: repository root not found; not starting a backend.");
-                    }
+            // Off the main thread: a first `compose up` builds images, which
+            // takes minutes, and the window must open and explain meanwhile.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                let state = handle.state::<AppState>();
+                let compose_file = state.compose_file.as_deref();
+                let outcome = backend::ensure_backend(port, compose_file, |progress| {
+                    *lock(&state.startup) = progress;
+                });
+                if let Startup::Failed(reason) = &outcome {
+                    eprintln!("voxforge: could not start the backend: {reason}");
                 }
-            }
+                *lock(&state.startup) = outcome;
+            });
 
             // Registered leniently. Any global shortcut collides with
             // something on somebody's machine, and a hotkey clash must not
@@ -158,15 +165,23 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Spec §9: closing the window must not orphan the Python process.
-            // Drop on BackendProcess also covers panic paths.
-            if matches!(event, tauri::WindowEvent::Destroyed) {
-                let state = window.state::<AppState>();
-                let mut guard = lock_backend(&state.backend);
-                if let Some(process) = guard.as_mut() {
-                    process.shutdown();
+            // The stack outlives the window by default: the CLI and a browser
+            // may be using it too. Stopping it is opt-in, applies only to a
+            // stack this shell started, and only when the main window -- not
+            // the dictation overlay -- goes away.
+            if !matches!(event, tauri::WindowEvent::Destroyed) || window.label() != "main" {
+                return;
+            }
+            if std::env::var(backend::STOP_ON_QUIT_ENV).ok().as_deref() != Some("1") {
+                return;
+            }
+            let state = window.state::<AppState>();
+            let started = matches!(*lock(&state.startup), Startup::Started);
+            if let (true, Some(file)) = (started, state.compose_file.as_deref()) {
+                let port = resolve_port(std::env::var("VOXFORGE_PORT").ok().as_deref());
+                if let Err(error) = backend::compose_stop(file, port).run() {
+                    eprintln!("voxforge: could not stop the backend: {error}");
                 }
-                *guard = None;
             }
         })
         .run(tauri::generate_context!())
@@ -200,5 +215,14 @@ mod tests {
         // one of the two files.
         let root = find_repo_root().expect("repository root should be found");
         assert!(root.join("Cargo.toml").is_file());
+    }
+
+    #[test]
+    fn the_repository_compose_file_is_what_the_shell_starts() {
+        // ADR-018: with no override, the shell starts the stack defined at the
+        // repository root.
+        let root = find_repo_root().expect("repository root should be found");
+        let found = backend::locate_compose_file(None, Some(&root));
+        assert_eq!(found, Some(root.join("compose.yaml")));
     }
 }

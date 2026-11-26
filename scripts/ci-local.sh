@@ -42,7 +42,7 @@ step "no OTLP exporter (ADR-017)"    bash scripts/check-no-exporter.sh
 # --- python ----------------------------------------------------------------
 step "ruff format"                   uv run ruff format --check .
 step "ruff lint"                     uv run ruff check .
-step "mypy (strict)"                 uv run mypy services/api/src services/core/src services/worker/src cli/src
+step "mypy (strict)"                 uv run mypy services/api/src services/core/src services/worker/src cli/src services/engines/gateway/src
 step "migrations match models"       uv run pytest services/core/tests/test_migrations.py -q
 step "pytest"                        uv run pytest -q
 
@@ -60,6 +60,21 @@ if [ "${VOXFORGE_E2E:-0}" = "1" ]; then
 else
   printf '\n\033[1m▸ playwright + axe\033[0m\n'
   printf '\033[33m  skipped (set VOXFORGE_E2E=1 to include; CI always runs it)\033[0m\n'
+fi
+
+# --- containers (ADR-018) --------------------------------------------------
+# The compose boundary test runs in plain pytest above and needs no Docker.
+# Building and running the stack is opt-in locally, like Playwright: it builds
+# three images on first use. CI always runs it, on Linux.
+if [ "${VOXFORGE_DOCKER_TESTS:-0}" = "1" ]; then
+  step "docker compose config"         docker compose config --quiet
+  step "container integration"         uv run pytest tests/integration/test_containers.py -q
+else
+  printf '
+[1m▸ container integration[0m
+'
+  printf '[33m  skipped (set VOXFORGE_DOCKER_TESTS=1 to include; CI always runs it)[0m
+'
 fi
 
 # --- rust ------------------------------------------------------------------

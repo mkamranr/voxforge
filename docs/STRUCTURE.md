@@ -24,7 +24,8 @@ exists.
 
 ```
 apps/
-  desktop/          Tauri v2 shell (Rust): window, backend supervision       M0
+  desktop/          Tauri v2 shell (Rust): window, starts the compose stack  M0
+                    (spawned the backend directly until M5)                  M5
   web/              React 19 + Vite + TypeScript UI                          M0
     src/styles/       token layers: tokens.css (primitive), themes.css        M1
     src/ui/           the 15 primitives, one .tsx + .module.css each          M1
@@ -34,6 +35,7 @@ apps/
     e2e/              Playwright: axe, keyboard, layout                       M1
 services/
   api/              FastAPI: routers, schemas, middleware                    M0
+    Dockerfile        the app image: backend + worker + core + CLI           M5
   core/             config, paths, db, models, engines, audio                M0
     asr/              transcription, partials, dictation, subtitles          M3
     cleanup/          rules pass, endpoint client, address classifier        M3
@@ -45,19 +47,24 @@ services/
                     lockfile and virtualenv -- NOT uv workspace members      M2
     piper/            Tier-0 TTS (GPL-3.0, onnxruntime 1.16.3, numpy<2)      M2
     whisper/          Tier-0 ASR (MIT, ctranslate2, onnxruntime 1.19)        M3
+    gateway/          stdlib-only: one engine process per connection         M5
+    Dockerfile        every engine image, parametrised by ENGINE             M5
   worker/           the job worker: claims, runs, checkpoints, resumes      M4
-                    (M9 extends the same process over a network)
+                    (M10 extends the same process over a network)
 packages/
-  plugin-sdk/       published Python SDK for out-of-tree engines (Apache-2.0) M9
+  plugin-sdk/       published Python SDK for out-of-tree engines (Apache-2.0) M10
 cli/                the `voxforge` command                                   M2
 scripts/            bootstrap, dev, ci-local, check-file-size, check-css,
                     check-no-exporter                                    M0
+  voxforge          the CLI, run inside the api container                    M5
+compose.yaml        the deployed stack; its boundary is a unit test          M5
 docs/
   plans/            one plan per milestone, written before the code
   decisions/        ADRs
 tests/
-  unit/             environment invariants
+  unit/             environment invariants; the compose boundary            M5
   integration/      resume-after-kill through real processes                 M4
+                    the compose stack, opt-in, Linux + Docker                M5
   e2e/              Playwright                                               M1
   fixtures/         small, license-cleared assets
 ```
@@ -156,8 +163,10 @@ plural handling is real.
 ## Engine isolation
 
 Each engine is a **standalone project**, not a workspace member: its own
-`pyproject.toml`, its own lockfile, its own `.venv`. `bootstrap.sh` provisions
-them and then checks the isolation has not leaked.
+`pyproject.toml`, its own lockfile. Deployed, each gets **its own image**,
+built from that lockfile and nothing else (ADR-018). On a development host
+each has its own `.venv`, provisioned by `bootstrap.sh`, so the test suite can
+run engines as local subprocesses.
 
 This is not architecture for its own sake. As of M3:
 
@@ -189,29 +198,63 @@ cleanup endpoint ([ADR-014](decisions/ADR-014-cleanup-endpoint.md)).
 `127.0.0.1` only, and not configurable. `Settings.host` is a property rather
 than a field, so no environment variable or flag can reach it. The two gates for
 non-loopback access — a per-session share PIN for consumption routes and a
-durable API key for everything — are M8, and until they exist there must be no
+durable API key for everything — are M9, and until they exist there must be no
 way to expose the process.
+
+**In Docker the boundary moves, it does not widen** (ADR-018). Inside a
+container, loopback is the container's own and unreachable from anywhere, so
+the backend binds the container's interfaces (`Settings.bind_host`, derived
+from `VOXFORGE_RUNTIME`, still not a setting). The boundary becomes the port
+publish in `compose.yaml`, which names `127.0.0.1`. `tests/unit/test_compose.py`
+fails if it ever names anything else, if an engine publishes a port, or if an
+engine joins a network with a route out.
+
+## The container runtime (M5)
+
+```
+host 127.0.0.1:8756 ─publish─▶ [api]  backend ──stdin pipe──▶ worker
+                                  │  shared volume voxforge-data:/data
+                    internal net  ├──TCP──▶ [engine-piper]   gateway ─▶ engine
+                                  └──TCP──▶ [engine-whisper] gateway ─▶ engine
+```
+
+- **The worker stays the backend's child**, inside the api container, so the
+  M4 process tree and its kill tests carry over unchanged, and SQLite is only
+  ever opened by one container.
+- **Each engine container runs the gateway**, which spawns the unchanged
+  engine module once per connection and bridges the socket to its stdin and
+  stdout. The engine's stderr and exit code travel back on the same socket
+  behind control-character prefixes no JSON line can start with.
+- **The supervisor has two transports** with one contract: `StdioTransport`
+  (local `Popen`) and `RemoteProcess` (a gateway connection shaped like a
+  `Popen`). The supervisor test suite runs in full against both.
+- **Every container mounts the data volume at `/data`**, so a file path in an
+  engine message names the same file everywhere. Side-channel audio goes to
+  `Settings.scratch_dir` on that volume, never `/tmp`, which only the writing
+  container can see.
 
 ## Process lifetime
 
-The desktop shell must not orphan the backend (spec §9). Two mechanisms:
+Since M5 the desktop shell owns no Python process. It starts the compose stack
+if it is down and leaves it running when the window closes, because the CLI and
+a browser may be using it too (`VOXFORGE_STOP_ON_QUIT=1` changes that). Until
+M5 it spawned the backend directly and held its stdin as a parent-death pipe;
+that mechanism now lives one level down, between the backend and the worker.
 
-1. `BackendProcess::drop` kills the child on clean shutdown and panic paths.
-2. The child holds the read end of a pipe whose write end lives exactly as long
-   as the shell. However the shell dies — including `kill -9` — the kernel
-   closes the pipe and the backend exits on EOF.
-
-The second is the guarantee; the first is only faster. For the same reason the
-backend is launched as `.venv/bin/voxforge-api` and not `uv run voxforge-api`,
-which would make Python a grandchild that survives its parent.
+Across containers, the equivalent of the pipe is the connection: a gateway
+kills its engine when the connection that spawned it closes, however the client
+went away — and `init: true` gives every container a PID 1 that forwards stop
+signals and reaps children.
 
 ### Three deep, as of M4
 
 ```
-backend ──stdin pipe──▶ worker ──stdin pipe──▶ engine
+backend ──stdin pipe──▶ worker ──stdin pipe──▶ engine        (host runtime)
+backend ──stdin pipe──▶ worker ──connection──▶ gateway ──▶ engine   (containers)
 ```
 
-Each parent holds the next one's stdin open and never writes to it. Whatever
+Each parent holds the next one's stdin (or connection) open and never writes
+to it as a signal. Whatever
 kills a process -- including a signal that runs no cleanup code -- closes that
 pipe, and everything below collapses. That property is why M0 chose a pipe over
 a destructor, and it matters more now that there are two of them.

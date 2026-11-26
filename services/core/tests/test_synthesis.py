@@ -46,7 +46,7 @@ class TestContentAddressing:
 
     def test_ignores_surrounding_whitespace(self) -> None:
         # Trailing whitespace does not change speech, so it must not force a
-        # re-render in M6's incremental path.
+        # re-render in M7's incremental path.
         assert content_address(
             text="  hello  ", engine_id="e", engine_voice_id="v"
         ) == content_address(text="hello", engine_id="e", engine_voice_id="v")
@@ -65,7 +65,7 @@ class TestContentAddressing:
         """Everything in the address must actually affect it.
 
         A field included in the payload but not reflected in the hash would
-        make M6 reuse audio that no longer matches its key.
+        make M7 reuse audio that no longer matches its key.
         """
         base = {"text": "hello", "engine_id": "piper", "engine_voice_id": "v"}
         assert content_address(**base) != content_address(**{**base, **changed})  # type: ignore[arg-type]
@@ -174,7 +174,7 @@ class TestSynthesis:
     ) -> None:
         """Two renders of the same request share a content address.
 
-        This is what M6's incremental re-dub keys off. The take ids differ
+        This is what M7's incremental re-dub keys off. The take ids differ
         because history is non-destructive.
         """
         first = service.synthesize(SynthesisRequest(profile_id=profile, text="Same."))
