@@ -25,7 +25,21 @@ from voxforge_core.jobs.kinds.dub import (
 )
 from voxforge_core.jobs.kinds.dub.common import KIND, SOLE_SPEAKER, DubServices
 
-__all__ = ["KIND", "SOLE_SPEAKER", "DubServices", "definition"]
+__all__ = ["KIND", "SOLE_SPEAKER", "STAGE_NAMES", "DubServices", "definition"]
+
+#: The stages in order, for callers that queue a dub without building its
+#: definition: the API and the CLI. ``definition`` refuses to drift from it.
+STAGE_NAMES = (
+    "ingest",
+    "demux",
+    "separate",
+    "transcribe",
+    "segment",
+    "translate",
+    "synthesize",
+    "fit",
+    "mux",
+)
 
 _R = TypeVar("_R")
 
@@ -55,7 +69,7 @@ def definition(services: DubServices) -> JobDefinition:
             name, _bind(run, services), address=_bind(address, services)
         )
 
-    return JobDefinition(
+    built = JobDefinition(
         kind=KIND,
         stages=(
             stage("ingest", media_stages.ingest, media_stages.ingest_address),
@@ -74,3 +88,7 @@ def definition(services: DubServices) -> JobDefinition:
             stage("mux", mux_stage.mux, _no_address),
         ),
     )
+    names = tuple(s.name for s in built.stages)
+    if names != STAGE_NAMES:  # pragma: no cover - a test builds every definition
+        raise AssertionError(f"STAGE_NAMES {STAGE_NAMES} != definition {names}")
+    return built

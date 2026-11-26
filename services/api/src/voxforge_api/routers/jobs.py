@@ -39,17 +39,8 @@ router = APIRouter(prefix="/v1/jobs", tags=["jobs"])
 STAGE_NAMES: dict[str, tuple[str, ...]] = {
     synthesize.KIND: ("plan", "render", "assemble"),
     transcribe.KIND: ("probe", "transcribe", "cleanup"),
-    dub.KIND: (
-        "ingest",
-        "demux",
-        "separate",
-        "transcribe",
-        "segment",
-        "translate",
-        "synthesize",
-        "fit",
-        "mux",
-    ),
+    # Core owns this one, because the CLI queues dubs too.
+    dub.KIND: dub.STAGE_NAMES,
 }
 
 #: How long the stream waits for a new event before sending a keep-alive. Some

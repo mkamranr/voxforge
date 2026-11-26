@@ -15,6 +15,7 @@ from voxforge_cli import __version__
 from voxforge_cli.commands import (
     Context,
     cmd_detect,
+    cmd_dub,
     cmd_jobs,
     cmd_models,
     cmd_say,
@@ -112,6 +113,39 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
 
+    dub = commands.add_parser("dub", help="dub a video or audio file")
+    dub.add_argument("path", help="the file to dub (under /media in the container)")
+    dub.add_argument("--to", required=True, help="target language, e.g. de")
+    dub.add_argument(
+        "--from",
+        dest="source_language",
+        help="source language; detected when omitted",
+    )
+    dub.add_argument("--voice", help="voice profile name; omit for subtitles only")
+    dub.add_argument(
+        "--separate",
+        action="store_true",
+        help=(
+            "keep the music and effects under the new voice. Slow, and needs "
+            "the separation profile running (ADR-020)"
+        ),
+    )
+    dub.add_argument(
+        "--bed-level",
+        type=float,
+        default=1.0,
+        help="how loud the kept music and effects are, 0 to 1",
+    )
+    dub.add_argument(
+        "--no-watermark",
+        action="store_true",
+        help="disable the watermark. Requires --watermark-reason (spec §6.2)",
+    )
+    dub.add_argument("--watermark-reason", help="why the watermark was disabled")
+    dub.add_argument(
+        "--wait", action="store_true", help="follow the job until it finishes"
+    )
+
     jobs = commands.add_parser("jobs", help="inspect the job queue")
     jobs_sub = jobs.add_subparsers(dest="jobs_action", required=True)
 
@@ -158,6 +192,7 @@ def main(argv: list[str] | None = None) -> int:
         "say": cmd_say,
         "transcribe": cmd_transcribe,
         "detect": cmd_detect,
+        "dub": cmd_dub,
         "voices": cmd_voices,
         "jobs": cmd_jobs,
         "models": cmd_models,
