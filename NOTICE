@@ -96,3 +96,19 @@ ffmpeg and ffprobe (LGPL-3.0-or-later), api image only (M6, ADR-021)
   it is kept in the image at /opt/ffmpeg/LICENSE.txt. ffmpeg's source is at
   https://ffmpeg.org/; the build scripts are in the BtbN repository above.
   VoxForge runs ffmpeg as a separate program and does not link to it.
+
+Opus-MT translation models (CC-BY-4.0), downloaded on request (M6, ADR-019)
+  Each language pair is a separate model by the Language Technology Research
+  Group at the University of Helsinki (Helsinki-NLP), downloaded from their
+  release storage at https://object.pouta.csc.fi/OPUS-MT-models/ and converted
+  locally to CTranslate2 format. VoxForge does not distribute them.
+  - en-de, opus-2020-02-26: CC-BY-4.0
+  - en-fr, opus-2020-02-26: CC-BY-4.0
+  Licences were read from the LICENSE file in each archive. Attribution:
+  Tiedemann, J. and Thottingal, S. (2020). "OPUS-MT — Building open
+  translation services for the World". Proceedings of EAMT 2020.
+  https://github.com/Helsinki-NLP/Opus-MT
+
+Engine runtime for translation, in the engine-opusmt image only
+  CTranslate2 (MIT), SentencePiece (Apache-2.0), NumPy (BSD-3-Clause),
+  PyYAML (MIT).

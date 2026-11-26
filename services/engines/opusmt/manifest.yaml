@@ -1,0 +1,38 @@
+# Capability manifest. Spec §5.
+id: opusmt
+kind: mt
+
+# Opus-MT is one model per direction, so what this engine can translate is
+# whatever pairs are installed. The catalog lists them; the manifest does not
+# repeat the list and risk disagreeing with it (ADR-019's amendment).
+languages: [model-dependent]
+
+supports:
+  cloning: false
+  instruct: false
+  streaming: false
+  word_timestamps: false
+
+devices: [cpu]
+
+platforms:
+  - darwin-x86_64
+  - darwin-arm64
+  - linux-x86_64
+  - linux-aarch64
+  - windows-x86_64
+
+memory:
+  ram_gb_min: 1
+  vram_gb_min: 0
+
+# The runtime's licence. Each language pair carries its own, recorded per model
+# in the catalog: the Opus-MT family is not uniformly licensed.
+license: MIT
+gated: false
+
+interpreter: services/engines/opusmt/.venv/bin/python
+worker_module: voxforge_engine_opusmt
+
+# The container runtime (ADR-018).
+endpoint: engine-opusmt:7700

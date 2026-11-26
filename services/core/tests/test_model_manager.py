@@ -107,6 +107,20 @@ class TestModelManager:
         assert manager.uninstall(spec, force=True) is True
         assert not manager.is_installed(spec)
 
+    def test_uninstall_removes_files_an_engine_derived(
+        self, tmp_path: Path, engine: Engine
+    ) -> None:
+        """Opus-MT converts beside its archive; the conversion goes with it."""
+        manager = ModelManager(tmp_path / "models", engine)
+        spec = fake_spec(tmp_path)
+        _install_locally(manager, spec)
+        derived = manager.install_dir(spec.engine_id, spec.key) / "ct2-int8"
+        derived.mkdir()
+        (derived / "model.bin").write_bytes(b"converted")
+
+        assert manager.uninstall(spec) is True
+        assert not manager.install_dir(spec.engine_id, spec.key).exists()
+
     def test_disk_usage_breaks_down_by_engine(
         self, tmp_path: Path, engine: Engine
     ) -> None:
@@ -174,3 +188,18 @@ class TestCatalog:
         assert find_model("piper", "en_US-lessac-medium") is not None
         assert find_model("piper", "nope") is None
         assert find_model("nope", "en_US-lessac-medium") is None
+
+    def test_translation_models_are_keyed_by_direction(self) -> None:
+        """A dub asks for ``<source>-<target>``; the key must be exactly that."""
+        for spec in (s for s in CATALOG if s.engine_id == "opusmt"):
+            source, target = spec.key.split("-")
+            assert spec.languages == (source, target)
+
+    def test_translation_models_come_from_helsinki_nlp_itself(self) -> None:
+        """ADR-019: the original release, not a re-upload with its own metadata."""
+        for spec in (s for s in CATALOG if s.engine_id == "opusmt"):
+            assert len(spec.files) == 1
+            assert spec.primary_file.url.startswith(
+                f"https://object.pouta.csc.fi/OPUS-MT-models/{spec.key}/"
+            )
+            assert spec.primary_file.filename.endswith(".zip")

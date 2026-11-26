@@ -28,6 +28,9 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT = "voxforge-it"
+#: Every engine service in compose.yaml. Listed rather than derived, so a new
+#: engine is a deliberate addition to what these tests hold to the boundary.
+ENGINE_SERVICES = ("engine-piper", "engine-whisper", "engine-opusmt")
 
 pytestmark = [
     pytest.mark.integration,
@@ -152,12 +155,12 @@ class TestBoundary:
         published = stack.compose("port", "api", str(stack.port)).strip()
         assert published == f"127.0.0.1:{stack.port}"
 
-    @pytest.mark.parametrize("engine", ["engine-piper", "engine-whisper"])
+    @pytest.mark.parametrize("engine", ENGINE_SERVICES)
     def test_engines_publish_nothing(self, stack: Stack, engine: str) -> None:
         result = stack.compose("port", engine, "7700", check=False)
         assert result.strip() in {"", ":0"}
 
-    @pytest.mark.parametrize("engine", ["engine-piper", "engine-whisper"])
+    @pytest.mark.parametrize("engine", ENGINE_SERVICES)
     def test_engines_have_no_route_out(self, stack: Stack, engine: str) -> None:
         """Spec §9's offline guarantee, structural rather than tested-for."""
         probe = stack.run(
@@ -168,12 +171,12 @@ class TestBoundary:
         )
         assert probe.returncode != 0
 
-    @pytest.mark.parametrize("engine", ["engine-piper", "engine-whisper"])
+    @pytest.mark.parametrize("engine", ENGINE_SERVICES)
     def test_engines_report_healthy(self, stack: Stack, engine: str) -> None:
         assert wait_until(lambda: stack.health_of(engine) == "healthy")
 
     def test_nothing_runs_as_root(self, stack: Stack) -> None:
-        for service in ("api", "engine-piper", "engine-whisper"):
+        for service in ("api", *ENGINE_SERVICES):
             assert stack.run(service, "id", "-u").stdout.strip() == "10001", service
 
 

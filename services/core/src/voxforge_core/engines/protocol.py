@@ -1,7 +1,7 @@
 """The engine wire protocol: newline-delimited JSON over stdin and stdout.
 
-ADR-011 chose this over gRPC or a JSON-RPC library. The protocol has six
-methods; a schema compiler and a dependency to carry six messages would be
+ADR-011 chose this over gRPC or a JSON-RPC library. The protocol has seven
+methods; a schema compiler and a dependency to carry seven messages would be
 weight without payoff, and a binary format is unreadable exactly when an engine
 is misbehaving and someone needs to see what it was sent.
 
@@ -37,8 +37,11 @@ class Method:
     SYNTHESIZE = "synthesize"
     #: ASR engines.
     TRANSCRIBE = "transcribe"
+    #: MT engines (ADR-019). Text in, text out, so unlike the audio methods it
+    #: needs no side channel.
+    TRANSLATE = "translate"
 
-    ALL = frozenset({PING, LOAD, UNLOAD, SHUTDOWN, SYNTHESIZE, TRANSCRIBE})
+    ALL = frozenset({PING, LOAD, UNLOAD, SHUTDOWN, SYNTHESIZE, TRANSCRIBE, TRANSLATE})
 
 
 @dataclass(frozen=True, slots=True)

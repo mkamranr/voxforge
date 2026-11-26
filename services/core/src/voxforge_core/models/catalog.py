@@ -55,6 +55,50 @@ class ModelSpec:
 
 _PIPER_BASE = "https://huggingface.co/rhasspy/piper-voices/resolve/main"
 _WHISPER_BASE = "https://huggingface.co/Systran"
+_OPUS_MT_BASE = "https://object.pouta.csc.fi/OPUS-MT-models"
+
+#: The release archive for each pair, as ``(release, sha256, size_bytes)``.
+_OPUS_EN_DE = (
+    "opus-2020-02-26",
+    "acd747e3b1ec32e132bb0bdd7236dff2c632a070e77f514648f293202b843b50",
+    275458389,
+)
+_OPUS_EN_FR = (
+    "opus-2020-02-26",
+    "fd2431cea589bf136f11a7428f6f84ba960ce42c3e3f5009deef9e10a766d395",
+    278391154,
+)
+
+
+def _opus_mt(
+    source: str,
+    target: str,
+    source_name: str,
+    target_name: str,
+    release: tuple[str, str, int],
+) -> ModelSpec:
+    """A catalog entry for one Opus-MT direction."""
+    name, sha256, size = release
+    return ModelSpec(
+        engine_id="opusmt",
+        # The key is the direction, because that is what a dub asks for.
+        key=f"{source}-{target}",
+        display_name=f"Opus-MT {source_name} to {target_name}",
+        languages=(source, target),
+        license="CC-BY-4.0",
+        # Not audio. The field is required because every other kind makes
+        # sound; zero says "no sample rate" without a type change for one kind.
+        sample_rate=0,
+        files=(
+            ModelFile(
+                filename=f"{name}.zip",
+                url=f"{_OPUS_MT_BASE}/{source}-{target}/{name}.zip",
+                sha256=sha256,
+                size_bytes=size,
+            ),
+        ),
+    )
+
 
 #: Verified by downloading each file and hashing it, not copied from a listing.
 CATALOG: tuple[ModelSpec, ...] = (
@@ -162,6 +206,16 @@ CATALOG: tuple[ModelSpec, ...] = (
             ),
         ),
     ),
+    # --- MT -------------------------------------------------------------
+    #
+    # One model per direction (ADR-019). What is downloaded is Helsinki-NLP's
+    # own Marian release, linked from each model card, and the engine converts
+    # it to CTranslate2 on first load. The licence is read from the LICENSE
+    # file inside each archive, which is the artefact shipped -- not from the
+    # Hugging Face card, which for en-fr says Apache-2.0 while the archive
+    # says CC-BY-4.0. CC-BY makes attribution a condition, and NOTICE gives it.
+    _opus_mt("en", "de", "English", "German", _OPUS_EN_DE),
+    _opus_mt("en", "fr", "English", "French", _OPUS_EN_FR),
 )
 
 
