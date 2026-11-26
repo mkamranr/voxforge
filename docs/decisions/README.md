@@ -29,6 +29,9 @@ what disproved it both survive.
 | [016](ADR-016-job-store.md) | Job store, event log, content-addressed checkpoints | M4 | Per-item checkpointing goes past what the spec asks |
 | [017](ADR-017-observability.md) | Observability with no exporter | M4 | An absent transport, not a disabled one |
 | [018](ADR-018-containerised-runtime.md) | Docker containers: one per engine, desktop connects to compose | M5 | Amends 003 and 011. Cost: Docker Desktop as a prerequisite, no MPS |
+| [019](ADR-019-machine-translation-engine.md) | Translation is an engine kind; the LLM chain sits on top | M6 | **Amended:** NLLB is CC-BY-NC; Opus-MT, and its licence varies per pair |
+| [020](ADR-020-separation-and-diarization.md) | Demucs for separation, diarization deferred | M6 | **Amended:** separation is opt-in — measured RTF 1.39, the north star does not fit it |
+| [021](ADR-021-ffmpeg-acquisition.md) | ffmpeg fetched into the model cache, LGPL build | M6 | The first binary VoxForge does not build |
 
 ## Writing one
 

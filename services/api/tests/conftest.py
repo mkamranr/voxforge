@@ -36,3 +36,41 @@ def client(settings: Settings) -> Iterator[TestClient]:
     with TestClient(app) as test_client:
         yield test_client
     get_settings.cache_clear()
+
+
+@pytest.fixture
+def tmp_video(tmp_path: Path) -> str:
+    """A file that exists. Its contents never reach ffmpeg in a contract test."""
+    path = tmp_path / "clip.mp4"
+    path.write_bytes(b"\0" * 1024)
+    return str(path)
+
+
+@pytest.fixture
+def seeded_segment(client: TestClient, settings: Settings, tmp_video: str) -> str:
+    """A dub with one segment already in it, as the pipeline would leave it.
+
+    Written directly rather than by running the job: these are contract tests
+    for the routes, and the stage that fills this table has its own.
+    """
+    from voxforge_core.db.base import create_database_engine, session_scope
+    from voxforge_core.db.models import DubSegment
+
+    response = client.post(
+        "/v1/dubs", json={"source_path": tmp_video, "target_language": "de"}
+    )
+    dub_id = str(response.json()["id"])
+
+    engine = create_database_engine(settings.database_path)
+    with session_scope(engine) as session:
+        session.add(
+            DubSegment(
+                dub_id=dub_id,
+                index=0,
+                start_seconds=0.0,
+                end_seconds=2.5,
+                source_text="Hello there.",
+                content_address="seeded",
+            )
+        )
+    return dub_id

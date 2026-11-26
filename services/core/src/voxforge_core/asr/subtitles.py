@@ -12,9 +12,17 @@ that looks compliant and is not.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
-__all__ = ["Cue", "cues_from_segments", "to_srt", "to_vtt"]
+__all__ = [
+    "Cue",
+    "cues_from_segments",
+    "render_srt",
+    "render_vtt",
+    "to_srt",
+    "to_vtt",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,26 +90,44 @@ def cues_from_segments(segments: list[dict[str, object]]) -> list[Cue]:
     return cues
 
 
-def to_srt(segments: list[dict[str, object]]) -> str:
-    """Render as SubRip.
+def render_srt(cues: Sequence[Cue]) -> str:
+    """Render cues as SubRip.
 
     Blank line between cues and a trailing newline: some players silently drop
     the final cue without one.
+
+    Takes cues rather than engine segments so M6's dubbing export shares this
+    formatting instead of reimplementing it. The timestamp rules are fussy
+    enough that having two copies would mean fixing each bug twice.
     """
     blocks = [
         f"{cue.index}\n"
         f"{_clock(cue.start, comma=True)} --> {_clock(cue.end, comma=True)}\n"
         f"{cue.text}"
-        for cue in cues_from_segments(segments)
+        for cue in cues
     ]
     return "\n\n".join(blocks) + ("\n" if blocks else "")
 
 
-def to_vtt(segments: list[dict[str, object]]) -> str:
-    """Render as WebVTT."""
+def render_vtt(cues: Sequence[Cue]) -> str:
+    """Render cues as WebVTT.
+
+    Cues are deliberately unnumbered here: numbering is optional in VTT, and
+    omitting it avoids disagreeing with any index the player assigns.
+    """
     blocks = [
         f"{_clock(cue.start, comma=False)} --> {_clock(cue.end, comma=False)}\n"
         f"{cue.text}"
-        for cue in cues_from_segments(segments)
+        for cue in cues
     ]
     return "WEBVTT\n\n" + "\n\n".join(blocks) + ("\n" if blocks else "")
+
+
+def to_srt(segments: list[dict[str, object]]) -> str:
+    """Render engine segments as SubRip."""
+    return render_srt(cues_from_segments(segments))
+
+
+def to_vtt(segments: list[dict[str, object]]) -> str:
+    """Render engine segments as WebVTT."""
+    return render_vtt(cues_from_segments(segments))

@@ -164,5 +164,33 @@
       "failed": "Failed",
       "cancelled": "Cancelled"
     }
+  },
+  "dub": {
+    "title": "Dub",
+    "empty": "No dubs yet. Start one to translate and re-voice a video.",
+    "selectOne": "Select a dub to review its segments.",
+    "segments": "Segments",
+    "source": "Source",
+    "literal": "Literal",
+    "adapted": "Adapted",
+    "critique": "Critique",
+    "critiqueUnavailable": "No review endpoint is configured, so this pass did not run.",
+    "noTranslation": "Not translated yet.",
+    "edited": "Edited",
+    "speaker": "Speaker",
+    "singleSpeakerNotice": "Every speaker is dubbed in one voice. Multiple speakers arrive in a later release.",
+    "separationOff": "The original music and effects are replaced. Turn on separation to keep them.",
+    "bedLevel": "Background level",
+    "lint": "Subtitle issues",
+    "lintNone": "No subtitle issues.",
+    "exportSrt": "Export SRT",
+    "exportVtt": "Export VTT",
+    "exportDual": "Export both languages",
+    "targetLanguage": "Target language",
+    "sourceLanguage": "Source language",
+    "detected": "detected",
+    "duration": "Duration",
+    "saveSegment": "Save",
+    "editSegment": "Edit this line"
   }
 }

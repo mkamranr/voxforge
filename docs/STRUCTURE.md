@@ -32,6 +32,7 @@ apps/
     src/i18n/         i18next setup, locale metadata, provider                M1
     src/locales/      en, ar, de catalogs                                     M1
     src/app/          shell, routing, section table                           M1
+    src/routes/dub/   three-column review: segment row, timecode              M6
     e2e/              Playwright: axe, keyboard, layout                       M1
 services/
   api/              FastAPI: routers, schemas, middleware                    M0
@@ -39,9 +40,12 @@ services/
   core/             config, paths, db, models, engines, audio                M0
     asr/              transcription, partials, dictation, subtitles          M3
     cleanup/          rules pass, endpoint client, address classifier        M3
+    dubbing/          subtitle rules, line wrapping, speech-rate fitting     M6
     jobs/             queue, state machines, checkpoints, event log          M4
-      kinds/            what a synthesis or transcription job is made of     M4
+      kinds/            synthesis, transcription, and dub job definitions    M4
+    media/            container probing, ffmpeg command lines (ADR-021)      M6
     telemetry/        spans, metrics, JSON logs -- no exporter (ADR-017)     M4
+    translation/      the translate/reflect/adapt chain (ADR-019)            M6
     runtime.py        engine discovery, shared by backend and worker         M4
   engines/          one standalone project per engine, each with its own
                     lockfile and virtualenv -- NOT uv workspace members      M2
