@@ -7,7 +7,7 @@
  * be discovered in the output. A test is what keeps that condition true.
  */
 
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -49,7 +49,7 @@ function mockFetch(project: Record<string, unknown>): void {
   vi.stubGlobal(
     "fetch",
     vi.fn((input: RequestInfo | URL) => {
-      const url = String(input);
+      const url = input instanceof Request ? input.url : input.toString();
       const body = url.includes("/v1/dubs/") ? project : [SUMMARY];
       return Promise.resolve(
         new Response(JSON.stringify(body), {
