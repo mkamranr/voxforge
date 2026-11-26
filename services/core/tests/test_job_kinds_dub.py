@@ -88,6 +88,7 @@ class TestTheHappyPath:
         assert [stage.name for stage in job.stages] == [
             "ingest",
             "demux",
+            "separate",
             "transcribe",
             "segment",
             "translate",

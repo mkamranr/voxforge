@@ -46,12 +46,14 @@ services/
     media/            container probing, ffmpeg command lines (ADR-021)      M6
     telemetry/        spans, metrics, JSON logs -- no exporter (ADR-017)     M4
     translation/      the chain, the mt-engine client, the endpoint reviewer M6
+    separation/       client for the opt-in separator engine (ADR-020)       M6
     runtime.py        engine discovery, shared by backend and worker         M4
   engines/          one standalone project per engine, each with its own
                     lockfile and virtualenv -- NOT uv workspace members      M2
     piper/            Tier-0 TTS (GPL-3.0, onnxruntime 1.16.3, numpy<2)      M2
     whisper/          Tier-0 ASR (MIT, ctranslate2, onnxruntime 1.19)        M3
     opusmt/           Tier-0 MT (MIT, ctranslate2, sentencepiece)            M6
+    demucs/           Tier-0 separation (MIT, torch 2.11 CPU), opt-in        M6
     gateway/          stdlib-only: one engine process per connection         M5
     Dockerfile        every engine image, parametrised by ENGINE             M5
   worker/           the job worker: claims, runs, checkpoints, resumes      M4

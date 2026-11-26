@@ -16,6 +16,8 @@ import shutil
 from pathlib import Path
 
 from voxforge_core.media.ffmpeg import (
+    ASR_CHANNELS,
+    ASR_SAMPLE_RATE_HZ,
     CommandRunner,
     FfmpegFailed,
     FfmpegTools,
@@ -59,9 +61,23 @@ class MediaService:
         """What is in ``source``."""
         return run_probe(source, self.tools, self._runner)
 
-    def demux(self, source: Path, destination: Path) -> None:
-        """Write ``source``'s audio to ``destination`` as a WAV."""
+    def demux(
+        self,
+        source: Path,
+        destination: Path,
+        *,
+        sample_rate_hz: int = ASR_SAMPLE_RATE_HZ,
+        channels: int = ASR_CHANNELS,
+    ) -> None:
+        """Write ``source``'s audio to ``destination`` as a WAV.
+
+        16 kHz mono by default, which is what ASR wants. Separation asks for
+        the model's rate in stereo, and resampling a stem back down for ASR is
+        this same call with a WAV as the source.
+        """
         destination.parent.mkdir(parents=True, exist_ok=True)
-        result = self._runner(demux_command(source, destination, self.tools))
+        result = self._runner(
+            demux_command(source, destination, self.tools, sample_rate_hz, channels)
+        )
         if result.returncode != 0:
             raise FfmpegFailed("ffmpeg", result.returncode, result.stderr)

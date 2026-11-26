@@ -122,6 +122,7 @@ COPY --from=ffmpeg /opt/ffmpeg /opt/ffmpeg
 COPY services/engines/piper/manifest.yaml /app/engines/piper/manifest.yaml
 COPY services/engines/whisper/manifest.yaml /app/engines/whisper/manifest.yaml
 COPY services/engines/opusmt/manifest.yaml /app/engines/opusmt/manifest.yaml
+COPY services/engines/demucs/manifest.yaml /app/engines/demucs/manifest.yaml
 
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \

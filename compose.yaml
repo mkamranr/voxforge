@@ -101,6 +101,26 @@ services:
     networks:
       - engines
 
+  # Separation (ADR-020). Opt-in twice over: a dub must ask for it, and this
+  # service runs only with the profile on, so the PyTorch image is neither
+  # built nor started by a plain `docker compose up`:
+  #   docker compose --profile separation up -d
+  # Nothing depends on it; a dub that asks for separation without it is
+  # refused at stage 1 with that command in the message.
+  engine-demucs:
+    <<: *hardening
+    profiles: [separation]
+    build:
+      context: .
+      dockerfile: services/engines/Dockerfile
+      args:
+        ENGINE: demucs
+    image: voxforge/engine-demucs:${VOXFORGE_VERSION:-dev}
+    volumes:
+      - voxforge-data:/data
+    networks:
+      - engines
+
 networks:
   engines:
     # No route out. Engines receive model paths on the shared volume and never

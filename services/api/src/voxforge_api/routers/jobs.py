@@ -39,7 +39,14 @@ router = APIRouter(prefix="/v1/jobs", tags=["jobs"])
 STAGE_NAMES: dict[str, tuple[str, ...]] = {
     synthesize.KIND: ("plan", "render", "assemble"),
     transcribe.KIND: ("probe", "transcribe", "cleanup"),
-    dub.KIND: ("ingest", "demux", "transcribe", "segment", "translate"),
+    dub.KIND: (
+        "ingest",
+        "demux",
+        "separate",
+        "transcribe",
+        "segment",
+        "translate",
+    ),
 }
 
 #: How long the stream waits for a new event before sending a keep-alive. Some

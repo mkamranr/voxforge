@@ -14,6 +14,10 @@ from typing import Any
 
 from voxforge_core.jobs.checkpoints import stage_address
 from voxforge_core.jobs.definitions import JobContext
+from voxforge_core.jobs.kinds.dub.audio_stages import (
+    separation_problem,
+    wants_separation,
+)
 from voxforge_core.jobs.kinds.dub.common import (
     KIND,
     DubServices,
@@ -36,7 +40,8 @@ def ingest(
     Every failure reachable here is one that costs a second to find and
     would otherwise cost the whole pipeline: a missing file, an absent
     ffmpeg, an unreadable container, a video with no audio track, a target
-    language no installed translation model produces.
+    language no installed translation model produces, separation asked for
+    with no separator running.
     """
     source = source_path(context)
     if not source.is_file():
@@ -54,6 +59,11 @@ def ingest(
         problem = translator.covers(
             source_language(context), str(context.request["target_language"])
         )
+        if problem is not None:
+            raise LookupError(problem)
+
+    if wants_separation(context):
+        problem = separation_problem(services)
         if problem is not None:
             raise LookupError(problem)
 

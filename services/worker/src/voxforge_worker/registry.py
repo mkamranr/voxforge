@@ -55,6 +55,7 @@ def build_registry(services: EngineServices) -> JobRegistry:
                     reviewer_source=partial(
                         reviewer_from_settings, services.settings.data_dir
                     ),
+                    separator=services.separation,
                 )
             )
         )

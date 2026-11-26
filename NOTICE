@@ -112,3 +112,13 @@ Opus-MT translation models (CC-BY-4.0), downloaded on request (M6, ADR-019)
 Engine runtime for translation, in the engine-opusmt image only
   CTranslate2 (MIT), SentencePiece (Apache-2.0), NumPy (BSD-3-Clause),
   PyYAML (MIT).
+
+Demucs separation (MIT), engine-demucs image only, opt-in (M6, ADR-020)
+  Demucs 4.0.1 by Meta Platforms, https://github.com/facebookresearch/demucs,
+  MIT. The htdemucs checkpoint (955717e8-8726e21a.th) is downloaded on request
+  from Meta's release storage and verified by SHA-256. The repository states
+  no separate terms for its published weights; its MIT licence is recorded.
+  The image also carries PyTorch and torchaudio (BSD-3-Clause), and Demucs'
+  own dependencies, including lameenc (LGPL-3.0-or-later on PyPI), which
+  bundles the LAME MP3 encoder. VoxForge does not use lameenc; Demucs
+  requires it at install.

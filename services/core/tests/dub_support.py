@@ -48,7 +48,14 @@ class StubMedia:
             raise self.probe_error
         return self.probe_result
 
-    def demux(self, source: Path, destination: Path) -> None:
+    def demux(
+        self,
+        source: Path,
+        destination: Path,
+        *,
+        sample_rate_hz: int = 16_000,
+        channels: int = 1,
+    ) -> None:
         self.demuxed.append((source, destination))
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_bytes(b"RIFF" + b"\0" * 64)

@@ -1,0 +1,35 @@
+# Capability manifest. Spec §5.
+id: demucs
+kind: separator
+
+# Separation does not depend on the language being spoken.
+languages: [model-dependent]
+
+supports:
+  cloning: false
+  instruct: false
+  streaming: false
+  word_timestamps: false
+
+devices: [cpu]
+
+# Linux only: the engine is locked for the Linux image (ADR-018). Docker
+# Desktop runs that image on macOS and Windows.
+platforms:
+  - linux-x86_64
+  - linux-aarch64
+
+memory:
+  # Measured peak 778 MB on a 600 s input (benchmarks.md).
+  ram_gb_min: 1
+  vram_gb_min: 0
+
+license: MIT
+gated: false
+
+interpreter: services/engines/demucs/.venv/bin/python
+worker_module: voxforge_engine_demucs
+
+# Behind the `separation` compose profile: opt-in, as ADR-020's amendment
+# made separation itself.
+endpoint: engine-demucs:7700

@@ -38,6 +38,11 @@ __all__ = [
 ]
 
 
+def _asr_audio(previous: Mapping[str, Any]) -> Path:
+    """The vocals stem when stage 3 separated, else the full mix from stage 2."""
+    return Path(str(previous.get("asr_audio_path") or previous["audio_path"]))
+
+
 def transcribe(
     services: DubServices, context: JobContext, previous: Mapping[str, Any]
 ) -> dict[str, Any]:
@@ -49,7 +54,7 @@ def transcribe(
     """
     result = services.transcription.transcribe(
         TranscriptionRequest(
-            audio_path=Path(str(previous["audio_path"])),
+            audio_path=_asr_audio(previous),
             language=source_language(context),
             # Segment boundaries are chosen from word timings. Without them
             # the next stage falls back to whole-utterance granularity, which
@@ -205,7 +210,7 @@ def transcribe_address(
         job_kind=KIND,
         stage_name="transcribe",
         inputs={
-            "audio_path": previous.get("audio_path"),
+            "audio_path": str(_asr_audio(previous)),
             "language": source_language(context),
         },
     )

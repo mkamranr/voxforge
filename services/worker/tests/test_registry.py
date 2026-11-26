@@ -46,6 +46,7 @@ class FakeServices:
     synthesis: object | None = None
     transcription: object | None = None
     translation: object | None = None
+    separation: object | None = None
     models: object | None = None
     registry: object | None = None
     repo_root: Path = Path()

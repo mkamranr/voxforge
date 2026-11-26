@@ -206,6 +206,32 @@ CATALOG: tuple[ModelSpec, ...] = (
             ),
         ),
     ),
+    # --- Separation -----------------------------------------------------
+    #
+    # htdemucs, the single-model default ADR-020 measured. One checkpoint
+    # file; its name carries the first eight hex digits of its SHA-256, which
+    # matched the full hash below when it was downloaded. MIT, the Demucs
+    # repository's licence; the repository states no separate terms for the
+    # weights it publishes.
+    ModelSpec(
+        engine_id="demucs",
+        key="htdemucs",
+        display_name="Demucs htdemucs (voice and background separation)",
+        languages=("multilingual",),
+        license="MIT",
+        sample_rate=44100,
+        files=(
+            ModelFile(
+                filename="955717e8-8726e21a.th",
+                url=(
+                    "https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/"
+                    "955717e8-8726e21a.th"
+                ),
+                sha256="8726e21a993978c7ba086d3872e7608d7d5bfca646ca4aca459ffda844faa8b4",
+                size_bytes=84141911,
+            ),
+        ),
+    ),
     # --- MT -------------------------------------------------------------
     #
     # One model per direction (ADR-019). What is downloaded is Helsinki-NLP's

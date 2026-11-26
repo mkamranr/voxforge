@@ -14,6 +14,7 @@ from voxforge_core.dubbing.subtitles import SubtitleRules
 from voxforge_core.jobs.checkpoints import stage_address
 from voxforge_core.jobs.definitions import JobContext
 from voxforge_core.media.service import MediaService
+from voxforge_core.separation.service import SeparationService
 from voxforge_core.translation.chain import Reviewer, Translator
 
 __all__ = [
@@ -58,6 +59,9 @@ class DubServices:
     #: endpoint setting applies to the next dub without restarting the worker.
     #: Used only when ``reviewer`` is None.
     reviewer_source: Callable[[], Reviewer | None] | None = None
+    #: None when no separator engine is available here. Only consulted for a
+    #: dub that asks to separate, and then refused at stage 1 if missing.
+    separator: SeparationService | None = None
 
 
 def current_reviewer(services: DubServices) -> Reviewer | None:

@@ -170,3 +170,28 @@ because each cost time to discover and none is visible from the package index.
 - **Quantised models need `diffq`**, which is a C extension with no wheel and
   therefore a working compiler toolchain. Given the amendment above, no
   quantised model is used, so this dependency stays out.
+
+## Amendment (M6, after ADR-018) — opt-in at the stack level too
+
+- **Date:** 2026-11-26
+- **Status:** Accepted, extends the amendment above
+
+The amendment above made separation opt-in per dub. With Docker as the runtime
+there is a second cost to leave out of the default: the engine's image carries
+PyTorch, about a gigabyte, built for a stage most dubs skip.
+
+- `engine-demucs` sits in a compose profile named `separation`. A plain
+  `docker compose up` neither builds nor starts it, and no service depends on
+  it. `tests/unit/test_compose.py` holds both in place.
+- A dub that asks to separate is checked at stage 1: is the model installed,
+  and does the engine answer a ping? If not, the dub is refused in the first
+  second with the command that fixes it. Without the check it would run
+  demux and wait on a connection at stage 3.
+- Stage 3 extracts the source again at 44.1 kHz stereo for the model, because
+  stage 2's 16 kHz mono copy would ruin the bed. It then resamples the vocals
+  stem to 16 kHz for ASR. Stems are kept in scratch that is addressed by
+  content, so dubbing the same file into a second language separates once.
+- The engine is locked for Linux only, with CPU builds of torch 2.11. The
+  measurement above used torch 2.2.2 on macOS, so the RTF has not been
+  re-measured on the Linux image. It is expected to be no worse, but that is
+  not a measurement.
