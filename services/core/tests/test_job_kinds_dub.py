@@ -237,3 +237,76 @@ class TestResume:
         run(store, registry, settings)
 
         assert media.demuxed == first, "the second job re-demuxed identical input"
+
+
+class CoveringTranslator(StubTranslator):
+    """A translator that, like the real one, can answer at stage 1."""
+
+    def __init__(self, reason: str | None) -> None:
+        """Answer every coverage question with ``reason``."""
+        super().__init__()
+        self.reason = reason
+        self.asked: list[tuple[str | None, str]] = []
+
+    def covers(self, source: str | None, target: str) -> str | None:
+        self.asked.append((source, target))
+        return self.reason
+
+
+class TestTranslationCoverage:
+    def _registry(
+        self, media: StubMedia, asr: StubTranscription, db: DbEngine, t: StubTranslator
+    ) -> JobRegistry:
+        built = JobRegistry()
+        built.register(
+            dub.definition(
+                dub.DubServices(
+                    media=media,  # type: ignore[arg-type]
+                    transcription=asr,  # type: ignore[arg-type]
+                    db=db,
+                    translator=t,
+                )
+            )
+        )
+        return built
+
+    def test_an_uncovered_direction_fails_in_ingest_before_any_demux(
+        self,
+        store: JobStore,
+        settings: Settings,
+        video: Path,
+        media: StubMedia,
+        asr: StubTranscription,
+        db: DbEngine,
+    ) -> None:
+        translator = CoveringTranslator("the en-de translation model is not installed")
+        registry = self._registry(media, asr, db, translator)
+
+        job_id = submit(store, registry, video, source_language="en")
+        run(store, registry, settings)
+
+        job = store.get(job_id)
+        assert job is not None
+        assert job.state is JobState.FAILED
+        assert "stage 0 (ingest)" in (job.error or "")
+        assert "en-de" in (job.error or "")
+        assert media.demuxed == []
+        assert translator.asked == [("en", "de")]
+
+    def test_a_covered_direction_passes_ingest(
+        self,
+        store: JobStore,
+        settings: Settings,
+        video: Path,
+        media: StubMedia,
+        asr: StubTranscription,
+        db: DbEngine,
+    ) -> None:
+        translator = CoveringTranslator(None)
+        registry = self._registry(media, asr, db, translator)
+
+        submit(store, registry, video)
+        run(store, registry, settings)
+
+        assert media.demuxed, "ingest refused a direction that was covered"
+        assert translator.asked == [(None, "de")]

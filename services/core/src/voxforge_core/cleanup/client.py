@@ -27,7 +27,9 @@ from voxforge_core.cleanup.endpoint import EndpointTier, classify_endpoint
 __all__ = [
     "CleanupEndpointConfig",
     "EndpointCleanupResult",
+    "EndpointError",
     "clean_via_endpoint",
+    "complete_chat",
     "discover_local_servers",
     "redact",
 ]
@@ -166,6 +168,60 @@ def clean_via_endpoint(
         return _failed(text, f"could not reach the endpoint: {error}", config)
     except (json.JSONDecodeError, ValueError, KeyError, TypeError) as error:
         return _failed(text, f"unexpected response: {error}", config)
+    finally:
+        if owns_client:
+            active.close()
+
+
+class EndpointError(RuntimeError):
+    """A chat completion that did not produce text. The message is redacted."""
+
+
+def complete_chat(
+    messages: list[dict[str, str]],
+    config: CleanupEndpointConfig,
+    *,
+    client: httpx.Client | None = None,
+) -> str:
+    """One deterministic chat completion, returning the assistant's text.
+
+    For callers that need the reply rather than a fallback: ADR-019's reflect
+    and adapt passes, whose caller already decides what a failure means.
+    Raises :class:`EndpointError` for every failure, with the credential
+    redacted from its message.
+    """
+    headers = {"Content-Type": "application/json", **config.extra_headers}
+    if config.api_key:
+        headers["Authorization"] = f"Bearer {config.api_key}"
+    payload = {
+        "model": config.model,
+        "messages": messages,
+        "temperature": 0.0,
+        "stream": False,
+    }
+
+    owns_client = client is None
+    active = client or httpx.Client(timeout=config.timeout_seconds)
+    try:
+        response = active.post(
+            _chat_url(config.base_url), headers=headers, json=payload
+        )
+        if response.status_code >= 400:
+            raise EndpointError(f"HTTP {response.status_code}")
+        text = _extract_message(response.json())
+        if text is None or not text.strip():
+            raise EndpointError("the endpoint returned no text")
+        return text.strip()
+    except httpx.TimeoutException as error:
+        raise EndpointError(f"timed out after {config.timeout_seconds:g}s") from error
+    except httpx.HTTPError as error:
+        raise EndpointError(
+            redact(f"could not reach the endpoint: {error}", config.api_key)
+        ) from error
+    except (json.JSONDecodeError, ValueError, KeyError, TypeError) as error:
+        raise EndpointError(
+            redact(f"unexpected response: {error}", config.api_key)
+        ) from error
     finally:
         if owns_client:
             active.close()

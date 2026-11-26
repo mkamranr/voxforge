@@ -16,9 +16,9 @@ say the output was degraded rather than quietly showing worse text.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
-__all__ = ["Reviewer", "Translation", "Translator", "translate_segment"]
+__all__ = ["Coverage", "Reviewer", "Translation", "Translator", "translate_segment"]
 
 
 class Translator(Protocol):
@@ -26,6 +26,19 @@ class Translator(Protocol):
 
     def translate(self, text: str, source: str | None, target: str) -> str:
         """Translate ``text`` into ``target``, detecting the source if None."""
+        ...
+
+
+@runtime_checkable
+class Coverage(Protocol):
+    """A translator that can say in advance whether a direction will work.
+
+    Optional, so a stub translator in a test need not implement it. The dub
+    job asks at stage 1 when the translator offers it.
+    """
+
+    def covers(self, source: str | None, target: str) -> str | None:
+        """Why ``source`` -> ``target`` cannot be translated, or None."""
         ...
 
 

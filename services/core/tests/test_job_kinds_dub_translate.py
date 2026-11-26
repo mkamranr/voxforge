@@ -258,3 +258,55 @@ class TestPersistence:
             assert row is not None
             assert row.adapted_text == "Meine eigene Fassung."
             assert row.edited is True
+
+
+class TestTheReviewerSource:
+    """The worker passes a source, not a reviewer, so settings apply per dub."""
+
+    def _registry(self, db: DbEngine, source: object) -> JobRegistry:
+        built = JobRegistry()
+        built.register(
+            dub.definition(
+                dub.DubServices(
+                    media=StubMedia(),  # type: ignore[arg-type]
+                    transcription=StubTranscription(),  # type: ignore[arg-type]
+                    db=db,
+                    translator=StubTranslator(),
+                    reviewer_source=source,  # type: ignore[arg-type]
+                )
+            )
+        )
+        return built
+
+    def test_a_reviewer_from_the_source_runs_the_chain(
+        self, db: DbEngine, settings: Settings, video: Path
+    ) -> None:
+        store = JobStore(db)
+        registry = self._registry(db, StubReviewer)
+        job_id = submit(store, registry, video)
+        run(store, registry, settings)
+
+        job = store.get(job_id)
+        assert job is not None
+        assert job.result["segments"][0]["critique"] == "Too literal."  # type: ignore[index]
+
+    def test_the_source_is_asked_again_for_each_dub(
+        self, db: DbEngine, settings: Settings, video: Path
+    ) -> None:
+        answers: list[object] = [None, StubReviewer()]
+
+        def source() -> object:
+            return answers[0]
+
+        store = JobStore(db)
+        registry = self._registry(db, source)
+        first = submit(store, registry, video)
+        run(store, registry, settings)
+        answers.pop(0)
+        second = submit(store, registry, video, target_language="fr")
+        run(store, registry, settings)
+
+        first_job, second_job = store.get(first), store.get(second)
+        assert first_job is not None and second_job is not None
+        assert first_job.result["segments"][0]["critique"] is None  # type: ignore[index]
+        assert second_job.result["segments"][0]["critique"] == "Too literal."  # type: ignore[index]

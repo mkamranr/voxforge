@@ -13,7 +13,7 @@ no room for that.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -33,7 +33,12 @@ from voxforge_core.jobs.definitions import (
 )
 from voxforge_core.media.probe import UnsupportedMedia, validate_for_dubbing
 from voxforge_core.media.service import MediaService
-from voxforge_core.translation.chain import Reviewer, Translator, translate_segment
+from voxforge_core.translation.chain import (
+    Coverage,
+    Reviewer,
+    Translator,
+    translate_segment,
+)
 
 __all__ = ["KIND", "definition"]
 
@@ -84,6 +89,10 @@ class DubServices:
     translator: Translator | None = None
     #: The optional endpoint behind ADR-019's reflect/adapt chain.
     reviewer: Reviewer | None = None
+    #: Asked for the reviewer each time a translate stage runs, so a changed
+    #: endpoint setting applies to the next dub without restarting the worker.
+    #: Used only when ``reviewer`` is None.
+    reviewer_source: Callable[[], Reviewer | None] | None = None
 
 
 def definition(services: DubServices) -> JobDefinition:
@@ -91,12 +100,18 @@ def definition(services: DubServices) -> JobDefinition:
     media = services.media
     transcription = services.transcription
 
+    def _reviewer() -> Reviewer | None:
+        if services.reviewer is not None:
+            return services.reviewer
+        return services.reviewer_source() if services.reviewer_source else None
+
     def ingest(context: JobContext, _previous: Mapping[str, Any]) -> dict[str, Any]:
         """Describe the input, and refuse it now if it cannot be dubbed.
 
         Every failure reachable here is one that costs a second to find and
         would otherwise cost the whole pipeline: a missing file, an absent
-        ffmpeg, an unreadable container, a video with no audio track.
+        ffmpeg, an unreadable container, a video with no audio track, a target
+        language no installed translation model produces.
         """
         source = _source_path(context)
         if not source.is_file():
@@ -104,6 +119,18 @@ def definition(services: DubServices) -> JobDefinition:
 
         probe = media.probe(source)
         validate_for_dubbing(probe)
+
+        # A direction nothing installed can translate is knowable now, and
+        # would otherwise surface at stage 6 after the transcription.
+        # Widened to object first: mypy treats the two protocols as disjoint
+        # and would call the check unreachable, which it is not.
+        translator: object = services.translator
+        if isinstance(translator, Coverage):
+            problem = translator.covers(
+                _source_language(context), str(context.request["target_language"])
+            )
+            if problem is not None:
+                raise LookupError(problem)
 
         audio = probe.primary_audio
         if audio is None:  # pragma: no cover - validate_for_dubbing refuses first
@@ -256,9 +283,11 @@ def definition(services: DubServices) -> JobDefinition:
         if services.translator is None:
             raise RuntimeError(
                 "no translation engine is installed, so this file cannot be "
-                f"dubbed into {target}. Install one from Settings.",
+                f"dubbed into {target}. Install one with: voxforge models install "
+                "opusmt <source>-<target>",
             )
 
+        reviewer = _reviewer()
         rows = list(previous["segments"])
         source_language = previous.get("source_language")
         budget = _RULES.max_chars_per_line * _RULES.max_lines
@@ -272,7 +301,7 @@ def definition(services: DubServices) -> JobDefinition:
                 str(source_language) if source_language else None,
                 target,
                 services.translator,
-                services.reviewer,
+                reviewer,
                 max_chars=budget,
             )
             translated.append(
@@ -287,7 +316,7 @@ def definition(services: DubServices) -> JobDefinition:
             context.progress(position + 1)
 
         degraded = sum(1 for r in translated if r["critique"] is None)
-        if services.reviewer is not None and degraded:
+        if reviewer is not None and degraded:
             # Worth saying out loud: the output is the literal translation for
             # these lines, and the review UI will show why.
             context.log(
@@ -333,7 +362,7 @@ def definition(services: DubServices) -> JobDefinition:
         # No address when a reviewer is configured: its output is not a pure
         # function of the inputs, so claiming an address would let a resume
         # skip a pass that might now produce something different.
-        if services.reviewer is not None:
+        if _reviewer() is not None:
             return None
         return stage_address(
             job_kind=KIND,

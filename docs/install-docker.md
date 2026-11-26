@@ -85,7 +85,15 @@ Set these in your environment or in a `.env` file next to `compose.yaml`:
   `compose.yaml` ever publishes anything wider.
 - Engines publish **no ports** and sit on a network with **no route out**. Only
   the api container can reach the internet, for model downloads and the
-  optional transcript-cleanup endpoint (ADR-014).
+  optional transcript-cleanup endpoint (ADR-014). Dubbing's reflect and adapt
+  passes use that same endpoint when it is enabled.
+- **A local LLM server is not at `127.0.0.1` from inside a container.**
+  `127.0.0.1` there is the container itself. To use Ollama or LM Studio on
+  your machine as the endpoint, point it at `http://host.docker.internal:<port>/v1`
+  on Docker Desktop. ADR-014's classifier files that name under "this
+  network" rather than "this machine" (it ends in `.internal`), so the
+  acknowledgement mentions the network. That is conservative but correct:
+  from inside the container, the name is not loopback.
 - Every container runs as an unprivileged user (uid 10001) with all Linux
   capabilities dropped and a read-only root filesystem.
 
