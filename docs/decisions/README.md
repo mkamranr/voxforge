@@ -28,6 +28,7 @@ what disproved it both survive.
 | [015](ADR-015-worker-process.md) | Jobs run in a separate worker process | M4 | Cost: the process tree becomes three deep |
 | [016](ADR-016-job-store.md) | Job store, event log, content-addressed checkpoints | M4 | Per-item checkpointing goes past what the spec asks |
 | [017](ADR-017-observability.md) | Observability with no exporter | M4 | An absent transport, not a disabled one |
+| [018](ADR-018-containerised-runtime.md) | Docker containers: one per engine, desktop connects to compose | M5 | **Proposed.** Amends 003 and 011; cost: Docker Desktop, no MPS |
 
 ## Writing one
 

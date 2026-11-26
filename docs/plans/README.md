@@ -15,11 +15,17 @@ fact to match what happened.
 | [M2](M2.md) | Synthesize: Tier-0 TTS, voice profiles, consent, watermarking | ✅ |
 | [M3](M3.md) | Transcribe and dictate, transcript cleanup | ✅ |
 | [M4](M4.md) | Job engine: queue, checkpoints, resume, cancellation, telemetry | ✅ |
-| M5 | Dubbing v1 | planned |
-| M6 | Incremental re-dub and the directorial layer | planned |
-| M7 | Long-form: EPUB/PDF import, `.m4b` export | planned |
-| M8 | Interop: OpenAI-compatible API, MCP, headless, Docker | planned |
-| M9 | Extensibility: plugin SDK, Tier-1 engines, remote workers | planned |
-| M10 | Hardening: eval harness, onboarding, signed installers | planned |
+| [M5](M5.md) | Containerised deployment: one container per engine, desktop connects to compose | awaiting approval |
+| M6 | Dubbing v1 | planned |
+| M7 | Incremental re-dub and the directorial layer | planned |
+| M8 | Long-form: EPUB/PDF import, `.m4b` export | planned |
+| M9 | Interop: OpenAI-compatible API, MCP, `.voxproj`, published images | planned |
+| M10 | Extensibility: plugin SDK, Tier-1 engines, remote workers | planned |
+| M11 | Hardening: eval harness, onboarding, signed installers | planned |
+
+M5 was inserted after M4 when deployment on Docker became a requirement
+([ADR-018](../decisions/ADR-018-containerised-runtime.md)); every later
+milestone moved down by one. Plans and ADRs written before that keep their
+original numbering.
 
 The section numbers each plan cites refer to [SPEC.md](../../SPEC.md).

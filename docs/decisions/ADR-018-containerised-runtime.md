@@ -1,0 +1,90 @@
+# ADR-018 — VoxForge runs on Docker containers
+
+- **Status:** Proposed
+- **Date:** 2026-11-26
+- **Milestone:** M5
+- **Amends:** [ADR-003](ADR-003-python-env-strategy.md), [ADR-011](ADR-011-engine-process-isolation.md)
+
+## Context
+
+VoxForge now has to be deployed on Docker containers, not local virtual
+environments. This is a new requirement, not in `SPEC.md`. It replaces three
+things that are in place today:
+
+- the app-owned host venv for the backend (ADR-003);
+- a host venv for each engine, spawned as a subprocess through
+  `EngineManifest.interpreter` (ADR-011);
+- the Tauri shell spawning the Python backend as a sidecar.
+
+It lands before dubbing, because dubbing adds three more engines.
+
+## Decision
+
+**docker compose runs one app container plus one container per engine.**
+
+- **App container: backend plus its worker child process.** ADR-015's process
+  tree and parent-death pipe are unchanged inside it, and it is the only
+  container that opens SQLite.
+- **Engine containers: a stdlib-only gateway as the entrypoint.** For each
+  TCP connection the gateway spawns the existing engine module and bridges the
+  socket to that module's stdin and stdout. Closing the connection kills the
+  child. The NDJSON protocol and the engine packages do not change, and
+  ADR-011's parent-death guarantee becomes connection-death.
+- **Transport seam in the engine supervisor.** `StdioTransport` (host, tests)
+  and `SocketTransport` (containers), selected by `VOXFORGE_RUNTIME`.
+- **One named volume.** Every container mounts it at `/data`, so file paths in
+  protocol messages mean the same thing everywhere.
+- **Network exposure.**
+  - Only `127.0.0.1` is published on the host.
+  - Engines are on an `internal: true` network and publish nothing.
+  - The api container is the only one that can download models.
+- **Desktop shell.** Tauri connects to the stack, and starts it with
+  `docker compose up -d` if it is down.
+
+## Options considered
+
+### A. One container per engine — *chosen*
+
+- **For:**
+  - Keeps ADR-011's reason for existing: engines with conflicting NumPy and
+    onnxruntime pins never share an environment.
+  - GPU access can be granted to individual engines.
+  - M10's plugins become "an image plus a manifest" and need no new mechanism.
+- **Against:**
+  - A new transport and a new gateway.
+  - More images to build and pin.
+  - Cancellation and crash isolation now depend on the socket lifecycle
+    instead of on a pipe.
+
+### B. One all-in-one image
+
+- **For:** Smallest change. The process tree and the stdio transport are
+  untouched.
+- **Against:**
+  - A large image, rebuilt whenever any engine changes.
+  - GPU access is all-or-nothing.
+  - Plugins would have to be baked into the one image.
+
+### C. Two images: app, and all engines
+
+- **Against:** It has most of B's coupling and most of A's transport cost.
+
+### D. Docker for servers, host venvs for the desktop
+
+- **Against:** Two runtime paths, both maintained and both tested. That
+  contradicts the requirement.
+
+## Costs accepted
+
+- **Docker Desktop becomes a prerequisite** on macOS and Windows. That is a
+  heavy install for the non-technical user in spec §1's north star. M11's
+  onboarding must detect it and guide its installation.
+- **No Apple MPS inside containers.** On macOS every engine is CPU-only, so
+  spec §1's Apple Silicon latency target rests on CPU.
+- **Linux containers do not run on GitHub's macOS and Windows runners.**
+  Container integration tests are Linux-only.
+- **Data in a named volume is not visible in the host's file browser.**
+  Exports need an explicit bind-mounted directory.
+- **ADR-003's "managed interpreter on first launch" no longer applies at
+  runtime.** Host venvs remain only as a developer convenience for running
+  tests.
