@@ -137,7 +137,13 @@ def _output(resources: ResourcesDep, dub_id: str) -> tuple[Path, str]:
 def download_output(dub_id: str, resources: ResourcesDep) -> FileResponse:
     """The muxed file stage 9 wrote."""
     path, name = _output(resources, dub_id)
-    return FileResponse(path, filename=name)
+    with session_scope(resources.db) as session:
+        project = session.get(Dub, dub_id)
+        stale = bool(project and project.export_stale)
+    # Served either way: an older dub beats none. The header says which.
+    return FileResponse(
+        path, filename=name, headers={"X-Export-Stale": "true" if stale else "false"}
+    )
 
 
 @router.get(

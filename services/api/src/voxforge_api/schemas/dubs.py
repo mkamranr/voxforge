@@ -7,12 +7,15 @@ from datetime import datetime
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 __all__ = [
+    "DirectionRead",
     "DubCreate",
     "DubCreated",
     "DubRead",
     "DubSummary",
     "SegmentEdit",
     "SegmentRead",
+    "SpeakerRead",
+    "SpeakerVoice",
     "ViolationRead",
 ]
 
@@ -49,17 +52,66 @@ class DubCreate(BaseModel):
 
 
 class SegmentEdit(BaseModel):
-    """Replace one segment's adapted text."""
+    """Change one line: its wording, its direction, or who speaks it.
 
-    adapted_text: str = Field(min_length=1)
+    Every field is optional and only those sent are changed. Saving any of
+    them queues a re-dub of the project once its track exists (ADR-023).
+    """
+
+    adapted_text: str | None = Field(default=None, min_length=1)
+    #: A direction note in plain words (ADR-024). An empty string clears it.
+    direction: str | None = Field(default=None, max_length=500)
+    #: The speaker label. M8's diarization proposes them; a human decides.
+    speaker: str | None = Field(default=None, min_length=1, max_length=64)
 
     @field_validator("adapted_text")
     @classmethod
-    def _not_blank(cls, value: str) -> str:
+    def _not_blank(cls, value: str | None) -> str | None:
         """Reject whitespace, which is deletion wearing an edit's clothes."""
-        if not value.strip():
+        if value is not None and not value.strip():
             raise ValueError("adapted_text cannot be blank")
         return value
+
+    @model_validator(mode="after")
+    def _something(self) -> SegmentEdit:
+        """An edit that changes nothing is a client bug worth a 422."""
+        if (
+            self.adapted_text is None
+            and self.direction is None
+            and self.speaker is None
+        ):
+            raise ValueError("send adapted_text, direction or speaker")
+        return self
+
+
+class DirectionRead(BaseModel):
+    """What a direction note compiled to, and which parts took effect."""
+
+    compiler: str
+    rate: float | None
+    length_scale: float | None
+    noise_scale: float | None
+    #: Reaches the translation only when the endpoint is configured.
+    tone: str | None
+    #: Stored for engines that take instructions (M11); unused before then.
+    instruct: str | None
+    applied: list[str]
+    ignored: list[str]
+
+
+class SpeakerRead(BaseModel):
+    """One speaker label in a dub and the voice that speaks it."""
+
+    speaker: str
+    #: The voice this speaker was given, or None for the dub's own voice.
+    voice_profile_id: str | None
+    line_count: int
+
+
+class SpeakerVoice(BaseModel):
+    """Give a speaker a voice. None returns them to the dub's own voice."""
+
+    voice_profile_id: str | None
 
 
 class ViolationRead(BaseModel):
@@ -92,6 +144,11 @@ class SegmentRead(BaseModel):
     lines: list[str]
     #: Netflix-rule violations of the wrapped text, for the lint panel.
     violations: list[ViolationRead]
+    #: The direction note as written, and what it compiled to.
+    direction: str | None = None
+    direction_compiled: DirectionRead | None = None
+    #: Set on the response to an edit: the re-dub that will apply it.
+    redub_job_id: str | None = None
 
 
 class DubSummary(BaseModel):
@@ -109,12 +166,21 @@ class DubSummary(BaseModel):
     output_path: str | None
     created_at: datetime
     segment_count: int
+    #: Bumped by every write to the voice track; the preview is stale when
+    #: this moves (ADR-023).
+    track_version: int = 0
+    #: True from a re-dub until the export after it finishes: the download
+    #: does not yet have the latest edits.
+    export_stale: bool = False
 
 
 class DubRead(DubSummary):
     """A dubbing project and its segments."""
 
     segments: list[SegmentRead]
+    speakers: list[SpeakerRead] = Field(default_factory=list)
+    #: A re-dub is queued or running.
+    redub_pending: bool = False
 
 
 class DubCreated(BaseModel):

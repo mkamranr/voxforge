@@ -54,6 +54,8 @@ def transcribe(
     intermediate this job owns, and filing one row per dub in a library meant
     for transcriptions the user asked for would be clutter.
     """
+    if services.transcription is None:
+        raise LookupError("no speech recognition engine is available here")
     result = services.transcription.transcribe(
         TranscriptionRequest(
             audio_path=_asr_audio(previous),
@@ -176,16 +178,17 @@ def translate(
     translated: list[dict[str, Any]] = []
     for position, row in enumerate(rows):
         context.check_cancelled()
+        override = overrides.get(int(row["index"]))
+        tone = (override.direction or {}).get("tone") if override else None
         result = translate_segment(
             str(row["source_text"]),
-            str(language) if language else None,
+            source,
             target,
             services.translator,
             reviewer,
             max_chars=budget,
+            tone=tone,
         )
-        override = overrides.get(int(row["index"]))
-        tone = (override.direction or {}).get("tone") if override else None
         translated.append(
             {
                 **row,

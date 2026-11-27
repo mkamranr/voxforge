@@ -34,7 +34,14 @@ from voxforge_core.jobs.kinds.dub.lines import project_dir
 from voxforge_core.media.ffmpeg import DUB_SAMPLE_RATE_HZ
 from voxforge_core.synthesis import APPLICATION_VERSION, WatermarkRequiredError
 
-__all__ = ["mux", "output_path", "slots_from", "watermark_problem"]
+__all__ = [
+    "export_path",
+    "mux",
+    "output_path",
+    "slots_from",
+    "watermark_problem",
+    "write_provenance",
+]
 
 #: Containers a copied video stream can go back into unchanged. Anything else
 #: goes into Matroska, which accepts every codec ffmpeg can copy.
@@ -58,18 +65,28 @@ def watermark_problem(context: JobContext) -> str | None:
     return None
 
 
-def output_path(context: JobContext, previous: Mapping[str, Any]) -> Path:
-    """Where the dubbed file goes: named after the source and the language."""
-    source = Path(str(previous["source_path"]))
-    target = str(context.request["target_language"])
-    if not previous.get("has_video"):
+def export_path(
+    data_dir: Path, folder: str, source: Path, target: str, *, has_video: bool
+) -> Path:
+    """Where a dubbed file goes: named after the source and the language."""
+    if not has_video:
         suffix = ".m4a"
     elif source.suffix.lower() in _KEEP_CONTAINER:
         suffix = source.suffix.lower()
     else:
         suffix = ".mkv"
-    folder = str(context.request.get("dub_id") or context.job_id)
-    return context.data_dir / "exports" / folder / f"{source.stem}.{target}{suffix}"
+    return data_dir / "exports" / folder / f"{source.stem}.{target}{suffix}"
+
+
+def output_path(context: JobContext, previous: Mapping[str, Any]) -> Path:
+    """Where this job's dubbed file goes."""
+    return export_path(
+        context.data_dir,
+        str(context.request.get("dub_id") or context.job_id),
+        Path(str(previous["source_path"])),
+        str(context.request["target_language"]),
+        has_video=bool(previous.get("has_video")),
+    )
 
 
 def slots_from(rows: Sequence[Mapping[str, Any]]) -> list[Slot]:
@@ -136,6 +153,9 @@ def mux(
             slots,
             {
                 "has_video": bool(previous.get("has_video")),
+                # The track is padded to it, so a patch must pad to it too.
+                "duration_seconds": float(previous.get("duration_seconds") or 0.0)
+                or None,
                 "bed_path": str(bed) if bed else None,
                 "watermark": marked,
                 "watermark_disabled_reason": (
@@ -155,7 +175,15 @@ def mux(
         # A film-length WAV that only existed to be encoded.
         voice.unlink(missing_ok=True)
 
-    manifest = _provenance(services, context, previous, output, track_s, marked)
+    manifest = write_provenance(
+        services,
+        output,
+        previous["voice"],
+        duration_s=track_s,
+        reason=None
+        if marked
+        else str(context.request.get("watermark_disabled_reason")),
+    )
     if dub_id:
         record_output(services.db, str(dub_id), output)
     context.log(f"wrote {output}")
@@ -168,15 +196,19 @@ def mux(
     }
 
 
-def _provenance(
+def write_provenance(
     services: DubServices,
-    context: JobContext,
-    previous: Mapping[str, Any],
     output: Path,
+    voice: Mapping[str, Any],
+    *,
     duration_s: float,
-    marked: bool,
+    reason: str | None,
 ) -> Path:
-    voice: Mapping[str, Any] = previous["voice"]
+    """Write the provenance manifest beside ``output``.
+
+    ``reason`` is why the watermark was disabled, or None when it is present.
+    ``voice`` names the profile, engine, voice and model hash that spoke.
+    """
     with session_scope(services.db) as session:
         profile = session.get(VoiceProfile, str(voice["profile_id"]))
         if profile is None:
@@ -188,7 +220,6 @@ def _provenance(
             profile.consent_class,
             profile.consent_reference,
         )
-    reason = context.request.get("watermark_disabled_reason")
     return provenance.write_manifest(
         output,
         provenance.ProvenanceManifest(
@@ -197,8 +228,8 @@ def _provenance(
             model_hash=str(voice["model_sha256"]),
             consent_class=consent_class,
             consent_reference=consent_reference,
-            watermark_scheme=watermark.SCHEME if marked else None,
-            watermark_disabled_reason=None if marked else str(reason),
+            watermark_scheme=None if reason else watermark.SCHEME,
+            watermark_disabled_reason=reason,
             created_at=datetime.now(UTC),
             sample_rate=DUB_SAMPLE_RATE_HZ,
             duration_seconds=duration_s,

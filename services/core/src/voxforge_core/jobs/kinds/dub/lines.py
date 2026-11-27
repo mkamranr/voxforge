@@ -39,6 +39,7 @@ __all__ = [
     "fit_line",
     "project_dir",
     "speak",
+    "speech_address_for",
     "translator_identity",
 ]
 
@@ -159,6 +160,20 @@ def _frames(path: Path) -> tuple[int, int]:
         return handle.getnframes(), handle.getframerate()
 
 
+def speech_address_for(
+    plan: SynthesisPlan, text: str, settings: Mapping[str, float]
+) -> str:
+    """The address ``speak`` would give this line, without rendering it."""
+    profile = plan.profile
+    return speech_address(
+        text=text,
+        engine_id=profile.engine_id,
+        engine_voice_id=profile.engine_voice_id,
+        model_sha256=plan.model_sha256,
+        settings={**plan.settings, **settings},
+    )
+
+
 def speak(
     synthesis: SynthesisService,
     plan: SynthesisPlan,
@@ -168,14 +183,7 @@ def speak(
 ) -> Spoken:
     """Render ``text`` unless a piece with its address already exists."""
     merged = {**plan.settings, **settings}
-    profile = plan.profile
-    address = speech_address(
-        text=text,
-        engine_id=profile.engine_id,
-        engine_voice_id=profile.engine_voice_id,
-        model_sha256=plan.model_sha256,
-        settings=merged,
-    )
+    address = speech_address_for(plan, text, settings)
     piece = work / "speech" / f"{address[:32]}.wav"
     if not piece.is_file():
         piece.parent.mkdir(parents=True, exist_ok=True)

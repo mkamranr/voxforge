@@ -8,6 +8,7 @@ and the one thing a passing job cannot demonstrate on its own.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from voxforge_core.config import Settings
 from voxforge_core.jobs.definitions import JobRegistry
 from voxforge_core.jobs.kinds import dub
 from voxforge_core.jobs.store import JobStore
+from voxforge_core.media.ffmpeg import FfmpegStopped
 from voxforge_core.media.probe import (
     AudioStream,
     MediaProbe,
@@ -47,6 +49,7 @@ class StubMedia:
     demuxed: list[tuple[Path, Path]] = field(default_factory=list)
     retimed: list[tuple[Path, Path, float]] = field(default_factory=list)
     muxed: list[dict[str, object]] = field(default_factory=list)
+    honour_stop: bool = False
 
     def probe(self, source: Path) -> MediaProbe:
         self.probed.append(source)
@@ -95,8 +98,15 @@ class StubMedia:
         has_video: bool,
         bed: Path | None = None,
         bed_level: float = 1.0,
+        should_stop: Callable[[], bool] | None = None,
     ) -> None:
-        """Record the mix it was asked for, and keep the voice track to inspect."""
+        """Record the mix it was asked for, and keep the voice track to inspect.
+
+        With ``honour_stop`` set, a mux that is told to stop stops, as the
+        real one does while ffmpeg runs.
+        """
+        if self.honour_stop and should_stop is not None and should_stop():
+            raise FfmpegStopped("ffmpeg was stopped")
         self.muxed.append(
             {
                 "source": source,
@@ -189,10 +199,13 @@ class Counting:
 
     inner: SynthesisService
     spoken: list[str] = field(default_factory=list)
+    #: The settings each line was rendered with, in the same order.
+    settings: list[dict[str, object]] = field(default_factory=list)
 
     def prepare(self, request: SynthesisRequest) -> SynthesisPlan:
         return self.inner.prepare(request)
 
     def render_one(self, plan: SynthesisPlan, text: str) -> AudioBuffer:
         self.spoken.append(text)
+        self.settings.append(dict(plan.settings))
         return self.inner.render_one(plan, text)

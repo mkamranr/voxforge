@@ -63,6 +63,14 @@ class EndpointReviewer:
         """The config's own repr, which never prints the key."""
         return f"EndpointReviewer({self.config!r})"
 
+    def chat(self, messages: list[dict[str, str]]) -> str:
+        """One completion from the same endpoint, for other compilers to share.
+
+        ADR-024's direction compiler uses it, so a note reaches only the
+        endpoint the user already acknowledged for transcript text.
+        """
+        return complete_chat(messages, self.config, client=self._client)
+
     def critique(self, source: str, literal: str, target: str) -> str:
         """What is wrong with ``literal`` as a spoken rendering of ``source``."""
         return complete_chat(
@@ -84,14 +92,17 @@ class EndpointReviewer:
         critique: str,
         target: str,
         max_chars: int | None,
+        tone: str | None = None,
     ) -> str:
-        """Rewrite ``literal`` in light of ``critique``.
+        """Rewrite ``literal`` in light of ``critique``, in ``tone`` if given.
 
         ``max_chars`` is asked for, not enforced. The lint panel reports a line
         over budget and the fit stage measures the audio; truncating here would
         cut words out of a sentence.
         """
         budget = f" Use at most {max_chars} characters." if max_chars else ""
+        if tone:
+            budget += f" Make it sound {tone}."
         adapted = complete_chat(
             [
                 {

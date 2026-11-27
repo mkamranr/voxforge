@@ -61,6 +61,7 @@ class StubReviewer:
         critique: str,
         target: str,
         max_chars: int | None,
+        tone: str | None = None,
     ) -> str:
         if self.fail:
             raise RuntimeError("endpoint unreachable")

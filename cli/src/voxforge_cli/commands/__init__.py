@@ -9,6 +9,7 @@ single module crossed spec rule 4's 400-line limit.
 from voxforge_cli.commands._context import Context, engine_manifest, repo_root
 from voxforge_cli.commands.asr import cmd_detect, cmd_transcribe
 from voxforge_cli.commands.dub import cmd_dub
+from voxforge_cli.commands.dubs import cmd_dubs
 from voxforge_cli.commands.jobs import cmd_jobs
 from voxforge_cli.commands.library import cmd_models, cmd_voices
 from voxforge_cli.commands.speech import cmd_say
@@ -17,6 +18,7 @@ __all__ = [
     "Context",
     "cmd_detect",
     "cmd_dub",
+    "cmd_dubs",
     "cmd_jobs",
     "cmd_models",
     "cmd_say",

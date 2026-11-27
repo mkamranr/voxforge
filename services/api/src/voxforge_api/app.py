@@ -18,6 +18,7 @@ from voxforge_api.routers import (
     cleanup,
     dictation,
     dub_files,
+    dub_review,
     dubs,
     health,
     jobs,
@@ -247,5 +248,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(models.router)
     app.include_router(dubs.router)
     app.include_router(dub_files.router)
+    app.include_router(dub_review.router)
 
     return app

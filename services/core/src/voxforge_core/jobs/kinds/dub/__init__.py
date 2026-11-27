@@ -18,14 +18,33 @@ from typing import Any, TypeVar
 from voxforge_core.jobs.definitions import JobContext, JobDefinition, StageDefinition
 from voxforge_core.jobs.kinds.dub import (
     audio_stages,
+    export_stage,
     media_stages,
     mux_stage,
+    patch_stage,
+    redub_stages,
     text_stages,
     voice_stages,
 )
 from voxforge_core.jobs.kinds.dub.common import KIND, SOLE_SPEAKER, DubServices
+from voxforge_core.jobs.kinds.dub.queueing import (
+    EXPORT_KIND,
+    EXPORT_STAGES,
+    REDUB_KIND,
+    REDUB_STAGES,
+)
 
-__all__ = ["KIND", "SOLE_SPEAKER", "STAGE_NAMES", "DubServices", "definition"]
+__all__ = [
+    "EXPORT_KIND",
+    "KIND",
+    "REDUB_KIND",
+    "SOLE_SPEAKER",
+    "STAGE_NAMES",
+    "DubServices",
+    "definition",
+    "export_definition",
+    "redub_definition",
+]
 
 #: The stages in order, for callers that queue a dub without building its
 #: definition: the API and the CLI. ``definition`` refuses to drift from it.
@@ -91,4 +110,43 @@ def definition(services: DubServices) -> JobDefinition:
     names = tuple(s.name for s in built.stages)
     if names != STAGE_NAMES:  # pragma: no cover - a test builds every definition
         raise AssertionError(f"STAGE_NAMES {STAGE_NAMES} != definition {names}")
+    return built
+
+
+def _always(
+    services: DubServices,
+    *pairs: tuple[
+        str, Callable[[DubServices, JobContext, Mapping[str, Any]], dict[str, Any]]
+    ],
+) -> tuple[StageDefinition, ...]:
+    # No addresses. A re-dub's inputs are the project as it is now, which a
+    # stage address cannot summarise; each line is addressed instead.
+    return tuple(StageDefinition(name, _bind(run, services)) for name, run in pairs)
+
+
+def redub_definition(services: DubServices) -> JobDefinition:
+    """Rebuild only what an edit changed, then patch the track (ADR-023)."""
+    built = JobDefinition(
+        kind=REDUB_KIND,
+        stages=_always(
+            services,
+            ("plan", redub_stages.plan),
+            ("translate", redub_stages.translate),
+            ("synthesize", redub_stages.synthesize),
+            ("fit", redub_stages.fit),
+            ("patch", patch_stage.patch),
+        ),
+    )
+    if tuple(s.name for s in built.stages) != REDUB_STAGES:  # pragma: no cover
+        raise AssertionError("REDUB_STAGES and the redub definition disagree")
+    return built
+
+
+def export_definition(services: DubServices) -> JobDefinition:
+    """Mux the current voice track into the download again."""
+    built = JobDefinition(
+        kind=EXPORT_KIND, stages=_always(services, ("mux", export_stage.export))
+    )
+    if tuple(s.name for s in built.stages) != EXPORT_STAGES:  # pragma: no cover
+        raise AssertionError("EXPORT_STAGES and the export definition disagree")
     return built

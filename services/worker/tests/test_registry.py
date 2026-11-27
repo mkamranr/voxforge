@@ -70,6 +70,8 @@ def test_a_full_machine_registers_every_kind(settings: Settings, db: DbEngine) -
         synthesize.KIND,
         transcribe.KIND,
         dub.KIND,
+        dub.REDUB_KIND,
+        dub.EXPORT_KIND,
     }
 
 
@@ -84,6 +86,9 @@ def test_no_asr_means_no_transcription_and_no_dubbing(
     registry = build_registry(_services(settings, db, tts=True, asr=False))
     assert transcribe.KIND not in registry.definitions
     assert dub.KIND not in registry.definitions
+    # Re-dubs and exports never transcribe, so they stay (ADR-023).
+    assert dub.REDUB_KIND in registry.definitions
+    assert dub.EXPORT_KIND in registry.definitions
 
 
 def test_no_tts_still_allows_transcription(settings: Settings, db: DbEngine) -> None:

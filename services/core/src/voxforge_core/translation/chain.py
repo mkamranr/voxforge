@@ -56,8 +56,12 @@ class Reviewer(Protocol):
         critique: str,
         target: str,
         max_chars: int | None,
+        tone: str | None = None,
     ) -> str:
-        """Rewrite ``literal`` in light of ``critique``, within ``max_chars``."""
+        """Rewrite ``literal`` in light of ``critique``, within ``max_chars``.
+
+        ``tone`` is the register a line's direction asked for (ADR-024).
+        """
         ...
 
 
@@ -88,6 +92,7 @@ def translate_segment(
     translator: Translator,
     reviewer: Reviewer | None = None,
     max_chars: int | None = None,
+    tone: str | None = None,
 ) -> Translation:
     """Translate one segment, running the chain when a reviewer is configured.
 
@@ -103,7 +108,7 @@ def translate_segment(
 
     try:
         critique = reviewer.critique(text, literal, target)
-        adapted = reviewer.adapt(text, literal, critique, target, max_chars)
+        adapted = reviewer.adapt(text, literal, critique, target, max_chars, tone=tone)
     except Exception as error:
         # Deliberately broad. This is a network call to something the user
         # configured; every way it can fail has the same right answer, which

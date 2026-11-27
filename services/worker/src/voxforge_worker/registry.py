@@ -35,31 +35,31 @@ def build_registry(services: EngineServices) -> JobRegistry:
     else:
         logger.warning("no TTS engine: %r jobs cannot run here", synthesize.KIND)
 
+    dubbing = dub.DubServices(
+        media=MediaService(services.settings.ffmpeg_dir),
+        transcription=services.transcription,
+        db=services.db,
+        # None when no MT engine is available. The translate stage reports
+        # that as a setup problem, which is better than refusing to register
+        # a job whose first five stages work.
+        translator=services.translation,
+        # Read per dub: the endpoint is a setting the user changes.
+        reviewer_source=partial(reviewer_from_settings, services.settings.data_dir),
+        separator=services.separation,
+        synthesis=services.synthesis,
+    )
+    # Re-dubs and exports never transcribe, so they run wherever the worker
+    # does. A re-dub with no TTS engine fails on its first line to speak.
+    registry.register(dub.redub_definition(dubbing))
+    registry.register(dub.export_definition(dubbing))
+
     if services.transcription is not None:
         registry.register(transcribe.definition(services.transcription))
         # Dubbing transcribes, so it lives or dies with the ASR engine.
         # Registering it without one would turn a missing install into a job
         # that fails four stages in, which is the failure this module exists
-        # to avoid. It needs no TTS engine yet: stages 1-5 do not synthesize.
-        registry.register(
-            dub.definition(
-                dub.DubServices(
-                    media=MediaService(services.settings.ffmpeg_dir),
-                    transcription=services.transcription,
-                    db=services.db,
-                    # None when no MT engine is available. The translate stage
-                    # reports that as a setup problem, which is better than
-                    # refusing to register a job whose first five stages work.
-                    translator=services.translation,
-                    # Read per dub: the endpoint is a setting the user changes.
-                    reviewer_source=partial(
-                        reviewer_from_settings, services.settings.data_dir
-                    ),
-                    separator=services.separation,
-                    synthesis=services.synthesis,
-                )
-            )
-        )
+        # to avoid.
+        registry.register(dub.definition(dubbing))
     else:
         logger.warning(
             "no ASR engine: %r and %r jobs cannot run here",

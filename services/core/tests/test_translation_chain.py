@@ -56,6 +56,7 @@ class StubReviewer:
         critique: str,
         target: str,
         max_chars: int | None,
+        tone: str | None = None,
     ) -> str:
         self.calls.append("adapt")
         if self.fail_on == "adapt":
@@ -128,6 +129,7 @@ class TestTheChain:
                 critique: str,
                 target: str,
                 max_chars: int | None,
+                tone: str | None = None,
             ) -> str:
                 seen["max_chars"] = max_chars
                 return "ok"

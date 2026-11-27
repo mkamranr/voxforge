@@ -1,0 +1,67 @@
+"""The review screen's other two needs: voices per speaker, and the preview.
+
+The preview is the dub's voice track as the last re-dub left it (ADR-023),
+served with Range support so the browser can seek a two-hour track without
+downloading it. It is the voice alone: the review screen plays it against
+the source video muted, which is what makes an edit hearable in seconds
+rather than after a re-encode.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException, status
+from fastapi.responses import FileResponse
+
+from voxforge_api.dependencies import ResourcesDep
+from voxforge_api.schemas.dubs import SpeakerVoice
+from voxforge_core.db.base import session_scope
+from voxforge_core.db.dubs import Dub
+from voxforge_core.jobs.kinds.dub.review import requeue, set_speaker_voice
+
+router = APIRouter(prefix="/v1/dubs", tags=["dubbing"])
+
+
+@router.put(
+    "/{dub_id}/speakers/{speaker}",
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Choose the voice that speaks one speaker's lines",
+)
+def put_speaker_voice(
+    dub_id: str, speaker: str, payload: SpeakerVoice, resources: ResourcesDep
+) -> dict[str, str | None]:
+    """Set or clear a speaker's voice, and re-dub only that speaker's lines.
+
+    Accepted rather than OK: the audio changes when the queued re-dub runs.
+    """
+    try:
+        set_speaker_voice(resources.db, dub_id, speaker, payload.voice_profile_id)
+    except LookupError as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(error)) from error
+    job_id = requeue(resources.db, resources.require_jobs(), dub_id)
+    return {"speaker": speaker, "redub_job_id": job_id}
+
+
+@router.get("/{dub_id}/preview", summary="The dub's voice track, as it is now")
+def preview(dub_id: str, resources: ResourcesDep) -> FileResponse:
+    """The voice track, with its version in a header so a client can cache it."""
+    with session_scope(resources.db) as session:
+        project = session.get(Dub, dub_id)
+        if project is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "no such dub")
+        recorded, version = project.track_path, project.track_version
+    if recorded is None:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, "this dub has no voice track yet"
+        )
+    path = Path(recorded)
+    # Only ever serve from the dubs folder, whatever the row says.
+    root = (resources.settings.data_dir / "dubs").resolve()
+    if not path.resolve().is_relative_to(root) or not path.is_file():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "the voice track is gone")
+    return FileResponse(
+        path,
+        media_type="audio/wav",
+        headers={"X-Track-Version": str(version), "Cache-Control": "no-cache"},
+    )
