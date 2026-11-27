@@ -16,8 +16,8 @@ fact to match what happened.
 | [M3](M3.md) | Transcribe and dictate, transcript cleanup | ✅ |
 | [M4](M4.md) | Job engine: queue, checkpoints, resume, cancellation, telemetry | ✅ |
 | [M5](M5.md) | Containerised deployment: one container per engine, desktop connects to compose | ✅ |
-| [M6](M6.md) | Dubbing v1: separate, transcribe, translate, synthesize, remix, mux | in progress |
-| M7 | Incremental re-dub and the directorial layer | planned |
+| [M6](M6.md) | Dubbing v1: separate, transcribe, translate, synthesize, remix, mux | ✅ |
+| [M7](M7.md) | Incremental re-dub and the directorial layer | plan awaiting approval |
 | M8 | Long-form: EPUB/PDF import, `.m4b` export | planned |
 | M9 | Interop: OpenAI-compatible API, MCP, `.voxproj`, published images | planned |
 | M10 | Extensibility: plugin SDK, Tier-1 engines, remote workers | planned |
