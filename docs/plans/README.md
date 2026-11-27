@@ -17,7 +17,7 @@ fact to match what happened.
 | [M4](M4.md) | Job engine: queue, checkpoints, resume, cancellation, telemetry | ✅ |
 | [M5](M5.md) | Containerised deployment: one container per engine, desktop connects to compose | ✅ |
 | [M6](M6.md) | Dubbing v1: separate, transcribe, translate, synthesize, remix, mux | ✅ |
-| [M7](M7.md) | Incremental re-dub and the directorial layer | in progress |
+| [M7](M7.md) | Incremental re-dub and the directorial layer | ✅ |
 | M8 | Diarization: who speaks each line, a voice per speaker | planned |
 | M9 | Long-form: EPUB/PDF import, `.m4b` export | planned |
 | M10 | Interop: OpenAI-compatible API, MCP, `.voxproj`, published images | planned |

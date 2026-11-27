@@ -5,10 +5,13 @@ dubbing, system-wide dictation, and long-form narration. Everything a hosted
 voice API does, except the audio never leaves your machine unless you explicitly
 send it somewhere. No account, no API key, no credits.
 
-> **Status: M6 — dubs video.** A video goes in, and a dubbed video, its
-> subtitles and a provenance manifest come out, offline, on Docker
-> ([ADR-018](docs/decisions/ADR-018-containerised-runtime.md)). **One voice
-> speaks for every speaker, it cannot clone a voice, and dictation is not
+> **Status: M7 — an edit is heard in about a second.** Change one word
+> of a two-hour dub and the line is re-spoken and playable in **1.29 s
+> (median), 1.98 s (p95)** on a 2015 quad-core CPU
+> ([benchmarks](docs/benchmarks.md#re-dub--m7)). A video goes in, and a
+> dubbed video, its subtitles and a provenance manifest come out, offline, on
+> Docker ([ADR-018](docs/decisions/ADR-018-containerised-runtime.md)).
+> **Speakers are not detected, it cannot clone a voice, and dictation is not
 > system-wide**. All three are explained below. See the [roadmap](#roadmap).
 
 ## What works today
@@ -28,13 +31,15 @@ send it somewhere. No account, no API key, no credits.
 | Transcript cleanup | ✅ rules pass, optional local LLM endpoint |
 | Subtitle export | ✅ SRT/VTT/dual-language, Netflix line and reading-rate rules |
 | Video dubbing | ✅ transcribe → translate → speak → fit → mux, checkpointed per line |
+| Incremental re-dub | ✅ one-word edit in a 2-hour dub playable in 1.29 s median |
+| Direction notes | ✅ "a bit slower, urgent" → pacing; tone through an optional LLM |
 | Translation | ✅ offline Opus-MT, en→de and en→fr; optional LLM review pass |
 | Background preservation | ⚠️ opt-in Demucs separation, **slower than realtime** |
-| **Multi-speaker dubs** | ❌ **one voice for everyone until M7** — see below |
+| **Multi-speaker dubs** | ⚠️ a voice per speaker, **labelled by hand until M8** — see below |
 | Durable job queue | ✅ survives `kill -9`, resumes at the sentence it reached |
 | Job timeline | ✅ live progress per stage, in the app and the terminal |
 | Metrics and traces | ✅ in-process behind a flag, **nothing is ever sent** |
-| `voxforge` CLI | ✅ `say`, `transcribe`, `dub`, `detect`, `voices`, `models`, `jobs` |
+| `voxforge` CLI | ✅ `say`, `transcribe`, `dub`, `dubs`, `detect`, `voices`, `models`, `jobs` |
 | **Voice cloning** | ❌ **not until M11** — see below |
 | **System-wide dictation** | ❌ clipboard, not keystroke injection — see below |
 | Languages | ✅ English, Arabic (RTL), German |
@@ -204,10 +209,11 @@ enough to the line that shipping it should be argued on its own merits rather
 than arriving as a convenience.
 [ADR-013](docs/decisions/ADR-013-dictation-scope.md) has the reasoning.
 
-**A dub has one voice.** Speaker diarization is deferred
-([ADR-020](docs/decisions/ADR-020-separation-and-diarization.md)), so a
-two-person interview comes back with one person speaking both parts. Every
-segment already records a speaker, so the fix in M7 migrates nothing.
+**Speakers are not detected.** Diarization is M8
+([ADR-020](docs/decisions/ADR-020-separation-and-diarization.md)). Every line
+of a new dub starts as one speaker; relabel the lines and give each speaker a
+voice, and only those lines are re-dubbed. Until then a two-person interview
+needs a human to say who speaks when.
 
 **Dubs keep the music only if you ask, and wait.** Without separation the new
 voice replaces the whole original track, music and effects included. With it,
@@ -258,7 +264,7 @@ rather than estimated.
 | **M4** | Job engine: queue, checkpointing, resume, metrics | done |
 | **M5** | Containerised deployment: one container per engine | done |
 | **M6** | Dubbing v1: translate, speak, fit, mux; opt-in separation | done |
-| M7 | Incremental re-dub + directorial layer | in progress |
+| **M7** | Incremental re-dub + directorial layer | done |
 | M8 | Diarization: who speaks each line, a voice per speaker | |
 | M9 | Long-form: EPUB/PDF import, `.m4b` export | |
 | M10 | Interop: OpenAI-compatible API, MCP, `.voxproj`, published images | |

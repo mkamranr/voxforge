@@ -210,6 +210,69 @@ marked a line at a time, muxed to AAC 192k and decoded. Threshold 0.035.
 | Voice only, after AAC | 0.091 |
 | Over a pink-noise bed at 0.5 / 1.0 | 0.044 / 0.040 |
 
+## Re-dub — M7
+
+`uv run python scripts/bench-m7.py`, on **dev-win**, with the CPU at 3–7% load
+from other work before and after. Piper `de_DE-thorsten-medium` (piper-tts
+1.7.0) as a real engine subprocess, the pinned ffmpeg, and the real `redub`
+and `export` jobs on a worker loop in a thread, so its idle poll is in the
+number. Edits go through `edit_line` and `requeue`, the functions the API
+calls.
+
+The project: 1,309 distinct German lines, one every 5.5 s, said in the first
+4.4 s of each, over two hours. After the full build no line ran late. Twenty
+lines picked at random each had one word replaced with a longer one, and the
+clock ran from the edit being saved to the patched track's version moving,
+which is when the preview can play it.
+
+| One-word edit, save to playable | |
+|---|---|
+| median | **1.29 s** |
+| p95 | **1.98 s** |
+| range | 1.00 – 2.94 s (n = 20) |
+| lines rewritten on the track per edit | 1, every time |
+
+Where the median goes:
+
+| Stage | median |
+|---|---|
+| plan (load the project, compare 1,309 lines' addresses) | 57 ms |
+| translate (the edited text is used as is) | 112 ms |
+| synthesize (one line, engine warm) | 139 ms |
+| fit (`atempo` and resample) | 189 ms |
+| patch (mark, write one region in place, fsync, record) | 341 ms |
+
+The stages add up to about 840 ms. The rest is the worker noticing the job
+(it polls every 0.25 s when idle) and the benchmark noticing the version
+(every 5 ms).
+
+Behind each edit the export restarts. Twenty of the twenty-one exports gave
+way to the edit after them, as designed; the last one, a mux of the full
+two-hour track, took **183.8 s**. The full build, with the speech already
+rendered by an earlier run (`--pieces-from`), took 237 s: fit 121 s, lay out
+and write the track 55 s.
+
+### When an edit moves the lines after it
+
+An earlier run spaced the same sentences 4 s apart, in a 3.2 s window. After
+that build **766 of 1,800 lines were already running late**: the sentences
+take 2.7 to 4.9 s to say. Most edits still rewrote one line (median 1.60 s),
+but an edit inside a late run lengthens a line that every later line is
+waiting behind, and all of them move:
+
+| Lines rewritten | Save to playable |
+|---|---|
+| 1 or 3 | 1.36 – 2.26 s |
+| 109 | 6.30 s |
+| 457 | 20.52 s |
+| 597 | 26.61 s |
+
+That is about **44 ms for each line that moves**. A moved line has to be
+marked again, because the watermark's chip sequence is aligned to where on the
+track a line starts. ADR-023 accepted this (the plan's risk 3); a project in
+that state is one the review screen is already flagging, line by line, as
+running late. The headline above is the project as it would be shipped.
+
 ## Watermark — M2
 
 Measured on **dev-intel**, on real Piper speech. Scheme `voxforge-ss-v1`,

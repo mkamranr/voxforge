@@ -6,6 +6,85 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### M7 — Incremental re-dub and the directorial layer
+
+An edit is heard in seconds, not after a re-render. Each line's translation,
+speech and fit are content-addressed and stored, the voice track is kept and
+patched in place, and the export rebuilds behind it
+([ADR-023](docs/decisions/ADR-023-incremental-redub.md)).
+
+#### Added
+
+- **The `redub` job**: plan, translate, synthesize, fit, patch. It compares
+  each line's stored addresses with the ones it would have now and rebuilds
+  only what changed. Saving a line queues it; edits made while one is waiting
+  join it.
+- **A persistent voice track**, laid out on the watermark's hop grid so a
+  patched track is byte-identical to one built from scratch. Lines that do not
+  move are not touched. A marker file makes a patch killed halfway finish on
+  the next run.
+- **The `export` job**: the mux, in the background. It gives way to a re-dub:
+  ffmpeg is stopped and the export queued again behind it. The download says
+  when it is behind the edits (`X-Export-Stale`).
+- **Direction notes** on a line, compiled once when saved
+  ([ADR-024](docs/decisions/ADR-024-direction-notes.md)). Offline, a rules
+  vocabulary turns "a bit slower, urgent" into speed, pacing and variation
+  settings, and says which words it did not understand. With the ADR-014
+  endpoint configured, the note is compiled there and its tone reaches the
+  translation. An endpoint that fails falls back to the rules.
+- **Speakers by hand**: relabel a line, and give each speaker a voice
+  (`PUT /v1/dubs/{id}/speakers/{speaker}`). Changing a voice re-dubs that
+  speaker's lines and no others.
+- **The review UI**: direction fields with what was applied, a re-dubbing
+  badge until the track moves, play-this-line, a voice track preview
+  (`GET /v1/dubs/{id}/preview`, with ranges), and a speakers panel.
+- **`voxforge dubs list | show | redub [--wait]`**. The plan had these under
+  `voxforge dub`; they became their own group because `dub` already takes a
+  file as its argument.
+
+#### Changed
+
+- **Diarization is now M8** (ADR-020 amendment). The later milestones moved
+  one number on, M8–M11 becoming M9–M12.
+- The dub job keeps its voice track and records each line's addresses, so an
+  M6 project's first re-dub adopts its translations instead of redoing them.
+
+#### Proven
+
+- **A one-word edit in a two-hour, 1,309-line dub is playable in 1.29 s
+  (median), 1.98 s (p95)**, against the plan's 5 s, on dev-win
+  ([benchmarks](docs/benchmarks.md#re-dub--m7)). One line is rewritten on the
+  track per edit. An edit that pushes later lines back costs about 44 ms per
+  moved line, measured on a project with 43% of its lines already late.
+- A patched track is byte-identical to a fresh build, after edits, speaker
+  changes, removed lines, and pushed-back neighbours.
+- A worker killed mid-patch, with garbage written over the line and no address
+  recorded, leaves a track the next re-dub repairs to the fresh build
+  (`tests/integration/test_redub_kill_and_resume.py`).
+
+#### Fixed
+
+- **Claiming a job raced with cancelling it.** The worker read the oldest
+  queued job, then wrote `running` over it, even if it had been cancelled in
+  between. The schema's check refused the write and the worker carried on, so
+  nothing was corrupted, but M7 made the race routine: every edit cancels the
+  queued export. The claim is now a compare-and-set, and the next job is
+  tried when it loses. Found by the benchmark.
+- The M6 kill test read the output path from the job result. A dub's result
+  carries every line and is stored truncated past the ledger's 8,000
+  characters, which the addresses M7 adds reached even for six lines. It reads
+  the project row now.
+
+#### Known limitations
+
+- **Speakers are not detected.** Every line starts as one speaker until M8.
+- **Rules are English.** A note in another language compiles to nothing
+  offline and says so; the endpoint handles any language.
+- **No voice takes instructions yet.** The note's `instruct` text is stored
+  for the Tier-1 engines of M11; Piper hears speed and variation only.
+- **A dub job's result is truncated** for any real-length project, as it was
+  in M6. The project row and its lines are the record.
+
 ### M6 — Dubbing v1
 
 A video goes in. Out come a dubbed video, its subtitles in both languages, and
