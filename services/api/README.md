@@ -1,7 +1,7 @@
 # `voxforge-api`
 
 FastAPI transport layer. Binds `127.0.0.1` only (spec §7); there is no `--host`
-flag, and adding one is an M9 decision gated behind the share-PIN and API-key
+flag, and adding one is an M10 decision gated behind the share-PIN and API-key
 work.
 
 ## Run

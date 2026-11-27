@@ -35,7 +35,7 @@ send it somewhere. No account, no API key, no credits.
 | Job timeline | ✅ live progress per stage, in the app and the terminal |
 | Metrics and traces | ✅ in-process behind a flag, **nothing is ever sent** |
 | `voxforge` CLI | ✅ `say`, `transcribe`, `dub`, `detect`, `voices`, `models`, `jobs` |
-| **Voice cloning** | ❌ **not until M10** — see below |
+| **Voice cloning** | ❌ **not until M11** — see below |
 | **System-wide dictation** | ❌ clipboard, not keystroke injection — see below |
 | Languages | ✅ English, Arabic (RTL), German |
 | Accessibility | ✅ axe clean on every route × 2 themes × 2 directions |
@@ -48,7 +48,7 @@ send it somewhere. No account, no API key, no credits.
 |---|---|
 | **To run** | |
 | Docker | Docker Desktop 4.30+ (macOS, Windows) or Engine 24+ with Compose v2 (Linux) — [install guide](docs/install-docker.md) |
-| Disk | several GB of images (unmeasured), plus ~300 MB of models. ≥ 60 GB before M10. |
+| Disk | several GB of images (unmeasured), plus ~300 MB of models. ≥ 60 GB before M11. |
 | **To develop** | |
 | OS | macOS 10.15+, Windows 10+, Linux with glibc 2.31+ |
 | Node | 22.12–22.x (see `.nvmrc`) |
@@ -139,7 +139,7 @@ These are architectural, not aspirational — each has a test or a gate behind i
 - **Loopback only.** On a host the backend binds `127.0.0.1` and no variable
   can widen it. In Docker the boundary is the port publish, which names
   `127.0.0.1` and is held there by `tests/unit/test_compose.py`. The two gates
-  for non-loopback access arrive in M9.
+  for non-loopback access arrive in M10.
 - **Engines have no network.** They sit on an internal Docker network with no
   route out, so spec §9's offline guarantee is structural for them.
 - **No orphaned processes.** An engine lives exactly as long as the connection
@@ -185,7 +185,7 @@ These are architectural, not aspirational — each has a test or a gate behind i
 
 **There is no voice cloning.** Every permissively licensed CPU engine is
 fixed-speaker — they synthesize a voice that ships with the model, and take no
-reference clip. Cloning arrives with the Tier-1 GPU engine in M10. A "voice
+reference clip. Cloning arrives with the Tier-1 GPU engine in M11. A "voice
 profile" today means a chosen voice, saved settings, and a consent record. The
 reasoning is in the
 [ADR-004 amendment](docs/decisions/ADR-004-tier0-cpu-engine-tier.md).
@@ -193,7 +193,7 @@ reasoning is in the
 **Piper sounds like Piper.** It is a VITS-class model and audibly synthetic next
 to a modern GPU model. Good enough to build a pipeline against; not good enough
 for the specification's "professionally dubbed" bar. No claim is made about that
-bar until the M11 eval harness produces a number.
+bar until the M12 eval harness produces a number.
 
 **Dictation is not system-wide.** A global shortcut opens an overlay, and the
 text goes to your clipboard — one keystroke short of appearing where your cursor
@@ -258,14 +258,16 @@ rather than estimated.
 | **M4** | Job engine: queue, checkpointing, resume, metrics | done |
 | **M5** | Containerised deployment: one container per engine | done |
 | **M6** | Dubbing v1: translate, speak, fit, mux; opt-in separation | done |
-| M7 | Incremental re-dub + directorial layer | |
-| M8 | Long-form: EPUB/PDF import, `.m4b` export | |
-| M9 | Interop: OpenAI-compatible API, MCP, `.voxproj`, published images | |
-| M10 | Extensibility: plugin SDK, Tier-1 engines, remote workers | |
-| M11 | Hardening: eval harness, onboarding, a11y audit, signed installers | |
+| M7 | Incremental re-dub + directorial layer | in progress |
+| M8 | Diarization: who speaks each line, a voice per speaker | |
+| M9 | Long-form: EPUB/PDF import, `.m4b` export | |
+| M10 | Interop: OpenAI-compatible API, MCP, `.voxproj`, published images | |
+| M11 | Extensibility: plugin SDK, Tier-1 engines, remote workers | |
+| M12 | Hardening: eval harness, onboarding, a11y audit, signed installers | |
 
-M5 was inserted when Docker deployment became a requirement; every later
-milestone moved down by one. Plans and ADRs written before then keep the
+M5 was inserted when Docker deployment became a requirement, and M8 when
+diarization was split from M7 ([ADR-020](docs/decisions/ADR-020-separation-and-diarization.md));
+each time, every later milestone moved down by one. Plans and ADRs written before then keep the
 numbering they were written with.
 
 ## Troubleshooting

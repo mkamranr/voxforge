@@ -58,9 +58,9 @@ services/
     gateway/          stdlib-only: one engine process per connection         M5
     Dockerfile        every engine image, parametrised by ENGINE             M5
   worker/           the job worker: claims, runs, checkpoints, resumes      M4
-                    (M10 extends the same process over a network)
+                    (M11 extends the same process over a network)
 packages/
-  plugin-sdk/       published Python SDK for out-of-tree engines (Apache-2.0) M10
+  plugin-sdk/       published Python SDK for out-of-tree engines (Apache-2.0) M11
 cli/                the `voxforge` command                                   M2
 scripts/            bootstrap, dev, ci-local, check-file-size, check-css,
                     check-no-exporter                                    M0
@@ -210,7 +210,7 @@ Dub segments are transcripts, and one setting means one place to turn it off.
 `127.0.0.1` only, and not configurable. `Settings.host` is a property rather
 than a field, so no environment variable or flag can reach it. The two gates for
 non-loopback access — a per-session share PIN for consumption routes and a
-durable API key for everything — are M9, and until they exist there must be no
+durable API key for everything — are M10, and until they exist there must be no
 way to expose the process.
 
 **In Docker the boundary moves, it does not widen** (ADR-018). Inside a

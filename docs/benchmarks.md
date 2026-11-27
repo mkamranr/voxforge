@@ -74,7 +74,7 @@ table reports between models.
 | Full-recording retention | 10 minutes (~38 MB at 16 kHz) |
 
 **Not measured:** word error rate. It needs a labelled fixture set, which the
-M11 eval harness builds. Transcription of VoxForge's own synthesized speech is
+M12 eval harness builds. Transcription of VoxForge's own synthesized speech is
 word-perfect, and that is a much easier case than real recorded speech — so it
 is reported here as a smoke test rather than as an accuracy figure.
 
@@ -324,7 +324,7 @@ here.
 **Correction.** M0 and M1 both stated ≥ 60 GB free before M2. That assumed
 torch checkpoints. Tier-0 ONNX weights are far smaller — the Piper voice is
 63 MB and the engine's own environment about 200 MB — so **M2 needed roughly
-2 GB**, not 60. The 60 GB figure stands for M10, when Tier-1 GPU engines arrive.
+2 GB**, not 60. The 60 GB figure stands for M11, when Tier-1 GPU engines arrive.
 
 ## Not measured, and why
 
@@ -332,13 +332,13 @@ Honesty about coverage matters more than a full-looking table.
 
 | | |
 |---|---|
-| Cloning speaker similarity | **Tier 0 does not clone at all** — see the [ADR-004 amendment](decisions/ADR-004-tier0-cpu-engine-tier.md). There is nothing to measure until M10. |
-| Naturalness | Piper is a VITS-class model and audibly synthetic. The §1 bar is measured by the M11 eval harness, not asserted before then. |
-| Lossy-codec watermark survival on arbitrary audio | AAC 192k through the dub pipeline is measured above. Other codecs and bitrates, and audio not made by the pipeline, are the M11 eval harness's. |
-| Word error rate | Needs a labelled fixture set; the M11 eval harness builds one. Word-perfect on our own synthesized speech, which is a far easier case than real recordings. |
+| Cloning speaker similarity | **Tier 0 does not clone at all** — see the [ADR-004 amendment](decisions/ADR-004-tier0-cpu-engine-tier.md). There is nothing to measure until M11. |
+| Naturalness | Piper is a VITS-class model and audibly synthetic. The §1 bar is measured by the M12 eval harness, not asserted before then. |
+| Lossy-codec watermark survival on arbitrary audio | AAC 192k through the dub pipeline is measured above. Other codecs and bitrates, and audio not made by the pipeline, are the M12 eval harness's. |
+| Word error rate | Needs a labelled fixture set; the M12 eval harness builds one. Word-perfect on our own synthesized speech, which is a far easier case than real recordings. |
 | Dictation accuracy over long sessions | Only short sessions have been driven end to end. |
 | Incremental re-dub | M7. This is the headline number and belongs in the README once it exists. |
 | Durable-write cost on Linux | macOS `fsync` is not a device flush; the Linux number would be larger and there is no Linux machine here. |
-| Job throughput under contention | One worker, one job at a time (ADR-015). Concurrency is M10, and measuring contention that cannot happen yet would be inventing a workload. |
+| Job throughput under contention | One worker, one job at a time (ADR-015). Concurrency is M11, and measuring contention that cannot happen yet would be inventing a workload. |
 | WebKit rendering and audit | Playwright installs no browser on macOS 12, so the WebKit pass runs only in CI. This machine can prove the audit passes in Chrome and nothing more. |
 | Cold start | The shell opens, but there is no meaningful first-run work to time until the model manager lands in M2. |

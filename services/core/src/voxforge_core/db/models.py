@@ -55,7 +55,7 @@ def _utcnow() -> datetime:
 class VoiceProfile(Base):
     """A voice the user has configured, with how they came by it.
 
-    In M2 a profile names a fixed engine voice plus delivery settings. From M10,
+    In M2 a profile names a fixed engine voice plus delivery settings. From M11,
     when cloning arrives, a cloned voice becomes a fourth kind of source without
     the shape of this table changing -- see the ADR-004 amendment.
     """

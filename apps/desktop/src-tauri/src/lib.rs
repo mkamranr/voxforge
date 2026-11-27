@@ -87,7 +87,7 @@ fn lock<T>(slot: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// Walk up from the working directory to find the repository root.
 ///
-/// Its `compose.yaml` is what the shell starts. Until M9 publishes images,
+/// Its `compose.yaml` is what the shell starts. Until M10 publishes images,
 /// compose builds them from the repository, so there is nothing to start
 /// without one -- `VOXFORGE_COMPOSE_FILE` can point elsewhere.
 fn find_repo_root() -> Option<PathBuf> {
