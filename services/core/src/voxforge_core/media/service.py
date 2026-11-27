@@ -13,6 +13,7 @@ ffmpeg" into "the backend will not start".
 from __future__ import annotations
 
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 
 from voxforge_core.media.ffmpeg import (
@@ -21,11 +22,14 @@ from voxforge_core.media.ffmpeg import (
     DUB_SAMPLE_RATE_HZ,
     CommandRunner,
     FfmpegFailed,
+    FfmpegStopped,
     FfmpegTools,
+    StoppableRunner,
     demux_command,
     mux_command,
     retime_command,
     run_probe,
+    run_stoppable,
     run_subprocess,
 )
 from voxforge_core.media.probe import MediaProbe
@@ -42,10 +46,12 @@ class MediaService:
         tools_dir: Path | None,
         runner: CommandRunner = run_subprocess,
         which: PathLookup = shutil.which,
+        stoppable: StoppableRunner = run_stoppable,
     ) -> None:
         """Build a service that looks for its tools in ``tools_dir``, then PATH."""
         self._tools_dir = tools_dir
         self._runner = runner
+        self._stoppable = stoppable
         self._which = which
         self._tools: FfmpegTools | None = None
 
@@ -118,25 +124,36 @@ class MediaService:
         has_video: bool,
         bed: Path | None = None,
         bed_level: float = 1.0,
+        should_stop: Callable[[], bool] | None = None,
     ) -> None:
         """Write the dubbed file: ``source``'s picture, the new audio.
 
         Atomic, like :meth:`retime`. The partial keeps the destination's
         extension, because that is how ffmpeg picks the container.
+
+        With ``should_stop``, the call can be abandoned while ffmpeg runs:
+        :class:`FfmpegStopped` is raised and no file is left.
         """
         destination.parent.mkdir(parents=True, exist_ok=True)
         partial = destination.with_name(f".{destination.stem}.part{destination.suffix}")
-        result = self._runner(
-            mux_command(
-                source,
-                voice,
-                partial,
-                self.tools,
-                has_video=has_video,
-                bed=bed,
-                bed_level=bed_level,
-            )
+        command = mux_command(
+            source,
+            voice,
+            partial,
+            self.tools,
+            has_video=has_video,
+            bed=bed,
+            bed_level=bed_level,
         )
+        try:
+            result = (
+                self._runner(command)
+                if should_stop is None
+                else self._stoppable(command, should_stop)
+            )
+        except FfmpegStopped:
+            partial.unlink(missing_ok=True)
+            raise
         if result.returncode != 0:
             partial.unlink(missing_ok=True)
             raise FfmpegFailed("ffmpeg", result.returncode, result.stderr)

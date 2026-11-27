@@ -9,12 +9,16 @@ file either way.
 The output goes to ``/data/exports/<dub>/``, on the data volume rather than
 in the scratch directory. Scratch is shared between dubs of the same source
 and can be cleaned. An export is the thing the user asked for.
+
+The voice track is **kept**, at ``/data/dubs/<dub>/voice.wav``, with where
+each line sits on it. That is what a ``redub`` patches in place and an
+``export`` muxes again (ADR-023). A job with no project behind it has
+nothing to re-dub, so its track is deleted once it is encoded, as in M6.
 """
 
 from __future__ import annotations
 
-import wave
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -22,14 +26,15 @@ from typing import Any
 from voxforge_core.audio import provenance, watermark
 from voxforge_core.db.base import session_scope
 from voxforge_core.db.models import VoiceProfile
-from voxforge_core.dubbing.store import record_output
-from voxforge_core.dubbing.timeline import Line, schedule, write_timeline
+from voxforge_core.dubbing.store import record_output, record_track
+from voxforge_core.dubbing.timeline import Line, Slot, layout, write_timeline
 from voxforge_core.jobs.definitions import JobContext
 from voxforge_core.jobs.kinds.dub.common import DubServices, scratch, source_address
+from voxforge_core.jobs.kinds.dub.lines import project_dir
 from voxforge_core.media.ffmpeg import DUB_SAMPLE_RATE_HZ
 from voxforge_core.synthesis import APPLICATION_VERSION, WatermarkRequiredError
 
-__all__ = ["mux", "output_path", "watermark_problem"]
+__all__ = ["mux", "output_path", "slots_from", "watermark_problem"]
 
 #: Containers a copied video stream can go back into unchanged. Anything else
 #: goes into Matroska, which accepts every codec ffmpeg can copy.
@@ -67,9 +72,21 @@ def output_path(context: JobContext, previous: Mapping[str, Any]) -> Path:
     return context.data_dir / "exports" / folder / f"{source.stem}.{target}{suffix}"
 
 
-def _seconds(path: Path) -> float:
-    with wave.open(str(path), "rb") as handle:
-        return handle.getnframes() / float(handle.getframerate())
+def slots_from(rows: Sequence[Mapping[str, Any]]) -> list[Slot]:
+    """Lay out every line that has fitted audio."""
+    lines = [
+        Line(
+            index=int(row["index"]),
+            path=Path(str(row["fitted_path"])),
+            start_s=float(row["start_s"]),
+            # The file's frames, not the plan's duration: atempo's output can
+            # differ from the plan by a few milliseconds.
+            frames=int(row["fitted_frames"]),
+        )
+        for row in rows
+        if row.get("fitted_path")
+    ]
+    return layout(lines, DUB_SAMPLE_RATE_HZ)
 
 
 def mux(
@@ -80,20 +97,12 @@ def mux(
         context.log("nothing was voiced, so there is no dubbed file to write")
         return {**dict(previous), "output_path": None}
 
-    lines = [
-        Line(
-            index=int(row["index"]),
-            path=Path(str(row["fitted_path"])),
-            start_s=float(row["start_s"]),
-            # The file, not the plan: atempo's output can differ from the
-            # planned duration by a few milliseconds.
-            duration_s=_seconds(Path(str(row["fitted_path"]))),
-        )
-        for row in previous["segments"]
-        if row.get("fitted_path")
-    ]
-    placements = schedule(lines)
-    delayed = {p.line.index: p.delayed_s for p in placements if p.delayed_s > 0.001}
+    slots = slots_from(previous["segments"])
+    delayed = {
+        s.line.index: s.delayed_s(DUB_SAMPLE_RATE_HZ)
+        for s in slots
+        if s.frame > s.wanted
+    }
     if delayed:
         context.log(
             f"{len(delayed)} line(s) start late because the line before ran "
@@ -102,11 +111,15 @@ def mux(
         )
 
     marked = _marks(context)
-    work = scratch(context, source_address(previous)) / "mux" / context.job_id[:16]
-    voice = work / "voice.wav"
+    dub_id = context.request.get("dub_id")
+    if dub_id:
+        voice = project_dir(context.data_dir, str(dub_id)) / "voice.wav"
+    else:
+        work = scratch(context, source_address(previous)) / "mux" / context.job_id[:16]
+        voice = work / "voice.wav"
     track_s = write_timeline(
         voice,
-        placements,
+        slots,
         total_s=float(previous.get("duration_seconds") or 0.0),
         sample_rate=DUB_SAMPLE_RATE_HZ,
         mark=marked,
@@ -115,6 +128,21 @@ def mux(
     context.check_cancelled()
     output = output_path(context, previous)
     bed = Path(str(previous["bed_path"])) if previous.get("separated") else None
+    if dub_id:
+        record_track(
+            services.db,
+            str(dub_id),
+            voice,
+            slots,
+            {
+                "has_video": bool(previous.get("has_video")),
+                "bed_path": str(bed) if bed else None,
+                "watermark": marked,
+                "watermark_disabled_reason": (
+                    None if marked else context.request.get("watermark_disabled_reason")
+                ),
+            },
+        )
     services.media.mux(
         Path(str(previous["source_path"])),
         voice,
@@ -123,11 +151,11 @@ def mux(
         bed=bed,
         bed_level=float(context.request.get("bed_level", 1.0)),
     )
-    # A film-length WAV that only existed to be encoded.
-    voice.unlink(missing_ok=True)
+    if not dub_id:
+        # A film-length WAV that only existed to be encoded.
+        voice.unlink(missing_ok=True)
 
     manifest = _provenance(services, context, previous, output, track_s, marked)
-    dub_id = context.request.get("dub_id")
     if dub_id:
         record_output(services.db, str(dub_id), output)
     context.log(f"wrote {output}")

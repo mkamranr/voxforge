@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import stat
+import sys
+import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -10,8 +13,10 @@ import pytest
 from voxforge_core.media.ffmpeg import (
     CommandResult,
     FfmpegFailed,
+    FfmpegStopped,
     FfmpegTools,
     mux_command,
+    run_stoppable,
 )
 from voxforge_core.media.service import MediaService
 
@@ -118,3 +123,57 @@ class TestMuxService:
                 SOURCE, VOICE, destination, has_video=True
             )
         assert list(destination.parent.iterdir()) == []
+
+
+class TestStoppableMux:
+    def test_a_stopped_mux_leaves_no_export(self, tmp_path: Path) -> None:
+        def stoppable(
+            command: list[str], should_stop: Callable[[], bool]
+        ) -> CommandResult:
+            Path(command[-1]).write_bytes(b"ft")
+            assert should_stop()
+            raise FfmpegStopped("ffmpeg was stopped")
+
+        destination = tmp_path / "exports" / "clip.de.mp4"
+        service = MediaService(_tools_dir(tmp_path), stoppable=stoppable)
+        with pytest.raises(FfmpegStopped):
+            service.mux(
+                SOURCE, VOICE, destination, has_video=True, should_stop=lambda: True
+            )
+        assert list(destination.parent.iterdir()) == []
+
+    def test_without_should_stop_the_plain_runner_is_used(self, tmp_path: Path) -> None:
+        used: list[str] = []
+
+        def runner(command: list[str]) -> CommandResult:
+            used.append("plain")
+            Path(command[-1]).write_bytes(b"ftyp")
+            return CommandResult(0, "", "")
+
+        MediaService(_tools_dir(tmp_path), runner).mux(
+            SOURCE, VOICE, tmp_path / "out.mp4", has_video=True
+        )
+        assert used == ["plain"]
+
+
+class TestRunStoppable:
+    def test_a_finished_tool_returns_its_output(self) -> None:
+        result = run_stoppable(
+            [
+                sys.executable,
+                "-c",
+                "import sys; print('out'); print('err', file=sys.stderr)",
+            ],
+            lambda: False,
+        )
+        assert result.returncode == 0
+        assert result.stdout.strip() == "out"
+        assert result.stderr.strip() == "err"
+
+    def test_a_running_tool_is_killed_when_asked(self) -> None:
+        started = time.monotonic()
+        with pytest.raises(FfmpegStopped):
+            run_stoppable(
+                [sys.executable, "-c", "import time; time.sleep(30)"], lambda: True
+            )
+        assert time.monotonic() - started < 10

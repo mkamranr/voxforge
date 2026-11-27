@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import json
 import subprocess
+import tempfile
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,12 +29,15 @@ __all__ = [
     "CommandResult",
     "CommandRunner",
     "FfmpegFailed",
+    "FfmpegStopped",
     "FfmpegTools",
+    "StoppableRunner",
     "demux_command",
     "mux_command",
     "probe_command",
     "retime_command",
     "run_probe",
+    "run_stoppable",
     "run_subprocess",
 ]
 
@@ -71,6 +76,16 @@ class CommandResult:
 
 #: Injected so the command lines can be tested without the binaries.
 CommandRunner = Callable[[Sequence[str]], CommandResult]
+#: The same, for a call that can be abandoned while it runs: the second
+#: argument is asked repeatedly, and True stops the tool.
+StoppableRunner = Callable[[Sequence[str], Callable[[], bool]], CommandResult]
+
+#: How often a stoppable call asks whether to stop.
+_STOP_POLL_S = 0.2
+
+
+class FfmpegStopped(RuntimeError):
+    """A stoppable call was stopped before the tool finished."""
 
 
 class FfmpegFailed(RuntimeError):
@@ -103,6 +118,37 @@ def run_subprocess(command: Sequence[str]) -> CommandResult:
         stdout=completed.stdout,
         stderr=completed.stderr,
     )
+
+
+def run_stoppable(
+    command: Sequence[str], should_stop: Callable[[], bool]
+) -> CommandResult:
+    """Run a tool, killing it if ``should_stop`` says so while it runs.
+
+    For the export (ADR-023): a two-hour mux takes minutes, and a re-dub
+    queued behind it would otherwise wait for all of them. Output goes to
+    temporary files rather than pipes, so a chatty tool cannot block on a
+    full pipe while nobody reads it.
+    """
+    with tempfile.TemporaryFile("w+") as out, tempfile.TemporaryFile("w+") as err:
+        process = subprocess.Popen(  # noqa: S603 - argv list, no shell
+            list(command), stdout=out, stderr=err, text=True
+        )
+        try:
+            while process.poll() is None:
+                if should_stop():
+                    process.kill()
+                    process.wait()
+                    raise FfmpegStopped(f"{Path(command[0]).name} was stopped")
+                time.sleep(_STOP_POLL_S)
+        except BaseException:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+            raise
+        out.seek(0)
+        err.seek(0)
+        return CommandResult(process.returncode, out.read(), err.read())
 
 
 def probe_command(source: Path, tools: FfmpegTools) -> list[str]:
