@@ -178,7 +178,7 @@
     "noTranslation": "Not translated yet.",
     "edited": "Edited",
     "speaker": "Speaker",
-    "singleSpeakerNotice": "Every speaker is dubbed in one voice. Multiple speakers arrive in a later release.",
+    "singleSpeakerNotice": "Speakers are not detected automatically yet: every line starts as one speaker. Relabel lines and give each speaker a voice below.",
     "separationOff": "The original music and effects are replaced. Turn on separation to keep them.",
     "bedLevel": "Background level",
     "lint": "Subtitle issues",
@@ -191,6 +191,22 @@
     "detected": "detected",
     "duration": "Duration",
     "saveSegment": "Save",
-    "editSegment": "Edit this line"
+    "editSegment": "Edit this line",
+    "direction": "Direction",
+    "directionPlaceholder": "e.g. a bit slower, calm",
+    "directionApplied": "Applied: {{words}}",
+    "directionIgnored": "Not understood: {{words}}",
+    "directionToneNeedsEndpoint": "The tone changes the wording only when a review endpoint is configured.",
+    "directionInstructLater": "Nothing audible changes yet: the note is kept for voices that take instructions.",
+    "redubbing": "Re-dubbing…",
+    "play": "Play",
+    "preview": "Voice track preview",
+    "speakers": "Speakers",
+    "speakerVoice": "Voice for {{speaker}}",
+    "dubVoice": "The dub's voice",
+    "lineCount_one": "{{count}} line",
+    "lineCount_other": "{{count}} lines",
+    "exportStale": "The download does not have your latest edits yet. It is being rebuilt.",
+    "download": "Download the dub"
   }
 }

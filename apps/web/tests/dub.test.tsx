@@ -7,7 +7,7 @@
  * be discovered in the output. A test is what keeps that condition true.
  */
 
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -82,16 +82,14 @@ describe("the dubbing review screen", () => {
     expect(await screen.findByText("clip.mp4")).toBeInTheDocument();
   });
 
-  it("says every speaker becomes one voice, before anything is rendered", async () => {
+  it("says speakers are not detected yet, before anything is rendered", async () => {
     mockFetch({ ...SUMMARY, segments: [segment()] });
     renderDub();
 
     await userEvent.click(await screen.findByText("clip.mp4"));
 
     // ADR-020 accepted this limitation only on condition it is stated up front.
-    expect(
-      await screen.findByText(/one voice/i),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/not detected automatically/i)).toBeInTheDocument();
   });
 
   it("warns that the original music is replaced when separation is off", async () => {
@@ -162,5 +160,136 @@ describe("the dubbing review screen", () => {
     await userEvent.click(await screen.findByText("clip.mp4"));
 
     expect(await screen.findByText(/24.0 characters per second/)).toBeInTheDocument();
+  });
+
+  describe("since M7: re-dubbing an edit", () => {
+    type Handler = (url: string, init?: RequestInit) => unknown;
+
+    function route(handler: Handler): ReturnType<typeof vi.fn> {
+      const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = input instanceof Request ? input.url : input.toString();
+        return Promise.resolve(
+          new Response(JSON.stringify(handler(url, init)), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+        );
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      return fetchMock;
+    }
+
+    const VOICED = {
+      ...SUMMARY,
+      voice_profile_id: "v1",
+      track_version: 1,
+      export_stale: false,
+      redub_pending: false,
+      speakers: [{ speaker: "speaker-1", voice_profile_id: null, line_count: 1 }],
+    };
+    const VOICES = [{ id: "v2", name: "Second voice" }];
+
+    it("says what a direction did, and what it could not do offline", async () => {
+      route((url) =>
+        url.includes("/v1/voices")
+          ? VOICES
+          : url.includes("/v1/dubs/")
+            ? {
+                ...VOICED,
+                segments: [
+                  segment({
+                    direction: "a bit slower, urgent, sarcastic",
+                    direction_compiled: {
+                      compiler: "rules",
+                      rate: 1,
+                      length_scale: 1.075,
+                      noise_scale: 0.8,
+                      tone: "urgent",
+                      instruct: "a bit slower, urgent, sarcastic",
+                      applied: ["a bit slower", "urgent"],
+                      ignored: ["sarcastic"],
+                    },
+                  }),
+                ],
+              }
+            : [SUMMARY],
+      );
+      renderDub();
+      await userEvent.click(await screen.findByText("clip.mp4"));
+
+      expect(await screen.findByText(/Applied: a bit slower, urgent/)).toBeInTheDocument();
+      expect(screen.getByText(/Not understood: sarcastic/)).toBeInTheDocument();
+      expect(screen.getByText(/only when a review endpoint/)).toBeInTheDocument();
+    });
+
+    it("shows a saved line as re-dubbing until the track version moves", async () => {
+      let version = 1;
+      route((url, init) => {
+        if (url.includes("/v1/voices")) return VOICES;
+        if (init?.method === "PATCH") {
+          return segment({ adapted_text: "Neu.", edited: true, redub_job_id: "j1" });
+        }
+        if (url.includes("/v1/dubs/")) {
+          return { ...VOICED, track_version: version, segments: [segment()] };
+        }
+        return [SUMMARY];
+      });
+      renderDub();
+      await userEvent.click(await screen.findByText("clip.mp4"));
+
+      await userEvent.click(await screen.findByRole("button", { name: /edit this line/i }));
+      const text = screen.getByRole("textbox", { name: /adapted/i });
+      await userEvent.clear(text);
+      await userEvent.type(text, "Neu.");
+      await userEvent.click(screen.getByRole("button", { name: /save/i }));
+
+      expect(await screen.findByText(/re-dubbing/i)).toBeInTheDocument();
+      version = 2;
+      await waitFor(
+        () => {
+          expect(screen.queryByText(/re-dubbing/i)).not.toBeInTheDocument();
+        },
+        { timeout: 3000 },
+      );
+    });
+
+    it("says when the download is behind the edits", async () => {
+      route((url) =>
+        url.includes("/v1/voices")
+          ? VOICES
+          : url.includes("/v1/dubs/")
+            ? { ...VOICED, export_stale: true, segments: [segment()] }
+            : [SUMMARY],
+      );
+      renderDub();
+      await userEvent.click(await screen.findByText("clip.mp4"));
+
+      expect(await screen.findByText(/latest edits/i)).toBeInTheDocument();
+    });
+
+    it("gives a speaker a voice", async () => {
+      const fetchMock = route((url, init) => {
+        if (url.includes("/v1/voices")) return VOICES;
+        if (init?.method === "PUT") return { speaker: "speaker-1", redub_job_id: "j2" };
+        if (url.includes("/v1/dubs/")) return { ...VOICED, segments: [segment()] };
+        return [SUMMARY];
+      });
+      renderDub();
+      await userEvent.click(await screen.findByText("clip.mp4"));
+
+      await userEvent.selectOptions(
+        await screen.findByRole("combobox", { name: /voice for speaker-1/i }),
+        "v2",
+      );
+
+      await waitFor(() => {
+        const put = fetchMock.mock.calls.find(
+          ([, init]) => (init as RequestInit | undefined)?.method === "PUT",
+        );
+        expect(put).toBeDefined();
+        expect(String(put?.[0])).toContain("/speakers/speaker-1");
+        expect((put?.[1] as RequestInit).body).toContain("v2");
+      });
+    });
   });
 });

@@ -31,6 +31,40 @@ export interface DubSegment {
   readonly lines: readonly string[];
   /** Netflix-rule violations of the wrapped text. */
   readonly violations: readonly SubtitleViolation[];
+  /** The direction note as written (ADR-024). */
+  readonly direction?: string | null;
+  /** What the note compiled to, and which parts took effect. */
+  readonly direction_compiled?: CompiledDirection | null;
+  /** On the response to an edit: the re-dub that will apply it. */
+  readonly redub_job_id?: string | null;
+}
+
+export interface CompiledDirection {
+  readonly compiler: "rules" | "endpoint";
+  readonly rate: number | null;
+  readonly length_scale: number | null;
+  readonly noise_scale: number | null;
+  /** Reaches the translation only when an endpoint is configured. */
+  readonly tone: string | null;
+  /** Kept for engines that take instructions; unused before M11. */
+  readonly instruct: string | null;
+  readonly applied: readonly string[];
+  readonly ignored: readonly string[];
+}
+
+export interface DubSpeaker {
+  readonly speaker: string;
+  /** Null: this speaker uses the dub's own voice. */
+  readonly voice_profile_id: string | null;
+  readonly line_count: number;
+}
+
+/** Only the fields sent are changed. */
+export interface SegmentEdit {
+  readonly adapted_text?: string;
+  /** An empty string clears the note. */
+  readonly direction?: string;
+  readonly speaker?: string;
 }
 
 export interface DubSummary {
@@ -43,10 +77,19 @@ export interface DubSummary {
   readonly bed_level: number;
   readonly created_at: string;
   readonly segment_count: number;
+  readonly voice_profile_id?: string | null;
+  readonly output_path?: string | null;
+  /** Bumped by every write to the voice track (ADR-023). */
+  readonly track_version?: number;
+  /** The download does not have the latest edits yet. */
+  readonly export_stale?: boolean;
 }
 
 export interface Dub extends DubSummary {
   readonly segments: readonly DubSegment[];
+  readonly speakers?: readonly DubSpeaker[];
+  /** A re-dub is queued or running. */
+  readonly redub_pending?: boolean;
 }
 
 export interface DubCreated {
@@ -78,17 +121,39 @@ export const dubsApi = {
     return call<DubCreated>("/v1/dubs", jsonBody(request));
   },
 
-  editSegment(
-    id: string,
-    index: number,
-    adaptedText: string,
-  ): Promise<ApiResult<DubSegment>> {
+  editSegment(id: string, index: number, edit: SegmentEdit): Promise<ApiResult<DubSegment>> {
     return call<DubSegment>(`/v1/dubs/${encodeURIComponent(id)}/segments/${String(index)}`, {
-      ...jsonBody({ adapted_text: adaptedText }),
+      ...jsonBody(edit),
       method: "PATCH",
     });
   },
+
+  setSpeakerVoice(
+    id: string,
+    speaker: string,
+    voiceProfileId: string | null,
+  ): Promise<ApiResult<{ speaker: string; redub_job_id: string | null }>> {
+    return call(`/v1/dubs/${encodeURIComponent(id)}/speakers/${encodeURIComponent(speaker)}`, {
+      ...jsonBody({ voice_profile_id: voiceProfileId }),
+      method: "PUT",
+    });
+  },
 };
+
+/**
+ * The voice track as the last re-dub left it, for the review player.
+ *
+ * The version is in the query so a patched track is fetched again rather
+ * than served from the browser's cache.
+ */
+export async function previewUrl(id: string, version: number): Promise<string> {
+  return await apiUrl(`/v1/dubs/${encodeURIComponent(id)}/preview?v=${String(version)}`);
+}
+
+/** Where the dubbed file downloads from. */
+export async function outputUrl(id: string): Promise<string> {
+  return await apiUrl(`/v1/dubs/${encodeURIComponent(id)}/output`);
+}
 
 /**
  * Where a project's subtitles can be downloaded.

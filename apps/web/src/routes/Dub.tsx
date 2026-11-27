@@ -1,41 +1,61 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
   dubsApi,
+  outputUrl,
   subtitlesUrl,
   type Dub as DubProject,
   type DubSegment,
   type DubSummary,
 } from "@/api/dubs";
+import { api as voicesApi, type VoiceProfile } from "@/api/voices";
 import { Badge } from "@/ui/Badge";
 import { Button } from "@/ui/Button";
 import { Panel } from "@/ui/Panel";
 import { cx } from "@/ui/cx";
 
 import styles from "./Dub.module.css";
+import { PreviewPlayer, type PreviewHandle } from "./dub/PreviewPlayer";
 import { SegmentRow } from "./dub/SegmentRow";
+import { SpeakersPanel } from "./dub/SpeakersPanel";
+
+/** How often a project is re-read while a re-dub is applying an edit. */
+const POLL_MS = 1000;
 
 /**
  * Dubbing projects and the three-column review.
  *
  * The two notices above the table are requirements rather than decoration.
- * ADR-020 accepted two real limitations for M6 -- one voice for every speaker,
+ * ADR-020 accepted two real limitations -- speakers not detected (until M8),
  * and separation off by default -- on the condition that the interface says so
  * *before* a render rather than leaving them to be discovered in the output.
+ *
+ * Since M7 a saved edit is re-dubbed in the background (ADR-023). The line
+ * shows as re-dubbing until the track version moves, then the preview
+ * fetches the patched track.
  */
 export function Dub(): React.JSX.Element {
   const { t } = useTranslation();
   const [dubs, setDubs] = useState<DubSummary[]>([]);
   const [selected, setSelected] = useState<DubProject | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [pending, setPending] = useState<ReadonlySet<number>>(new Set());
+  const [voices, setVoices] = useState<VoiceProfile[]>([]);
+  const player = useRef<PreviewHandle>(null);
+  const version = selected?.track_version ?? 0;
+  const versionSeen = useRef(version);
+  useEffect(() => {
+    versionSeen.current = version;
+  }, [version]);
 
   useEffect(() => {
     const controller = new AbortController();
     void (async (): Promise<void> => {
-      const result = await dubsApi.list();
+      const [result, listed] = await Promise.all([dubsApi.list(), voicesApi.listVoices()]);
       if (controller.signal.aborted) return;
       if (result.ok) setDubs(result.value);
+      if (listed.ok) setVoices(listed.value);
     })();
     return () => {
       controller.abort();
@@ -49,13 +69,37 @@ export function Dub(): React.JSX.Element {
       const result = await dubsApi.get(selectedId);
       if (controller.signal.aborted) return;
       if (result.ok) setSelected(result.value);
+      setPending(new Set());
     })();
     return () => {
       controller.abort();
     };
   }, [selectedId]);
 
+  // While an edit waits for its re-dub, re-read the project. A new track
+  // version means the re-dub landed: every waiting line is now on the track.
+  const waiting = pending.size > 0 || selected?.redub_pending === true;
+  useEffect(() => {
+    if (selectedId === null || !waiting) return;
+    const timer = window.setInterval(() => {
+      void (async (): Promise<void> => {
+        const result = await dubsApi.get(selectedId);
+        if (!result.ok) return;
+        if ((result.value.track_version ?? 0) > versionSeen.current) {
+          setPending(new Set());
+        }
+        setSelected(result.value);
+      })();
+    }, POLL_MS);
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [selectedId, waiting]);
+
   const onSegmentSaved = useCallback((updated: DubSegment): void => {
+    if (updated.redub_job_id) {
+      setPending((current) => new Set([...current, updated.index]));
+    }
     setSelected((current) =>
       current === null
         ? current
@@ -67,6 +111,30 @@ export function Dub(): React.JSX.Element {
           },
     );
   }, []);
+
+  const onSpeakerVoice = useCallback(
+    async (speaker: string, voiceProfileId: string | null): Promise<void> => {
+      if (selected === null) return;
+      const result = await dubsApi.setSpeakerVoice(selected.id, speaker, voiceProfileId);
+      if (!result.ok) return;
+      const refreshed = await dubsApi.get(selected.id);
+      if (refreshed.ok) setSelected(refreshed.value);
+      if (result.value.redub_job_id) {
+        const lines = selected.segments.filter((s) => s.speaker === speaker);
+        setPending((current) => new Set([...current, ...lines.map((s) => s.index)]));
+      }
+    },
+    [selected],
+  );
+
+  const onPlay = useCallback((segment: DubSegment): void => {
+    player.current?.playRange(segment.start_seconds, segment.end_seconds + 1);
+  }, []);
+
+  const openOutput = useCallback(async (): Promise<void> => {
+    if (selectedId === null) return;
+    window.open(await outputUrl(selectedId), "_blank");
+  }, [selectedId]);
 
   const openSubtitles = useCallback(
     async (format: "srt" | "vtt", dual: boolean): Promise<void> => {
@@ -119,6 +187,11 @@ export function Dub(): React.JSX.Element {
             title={selected.source_label}
             actions={
               <div className={styles.exports}>
+                {selected.output_path ? (
+                  <Button variant="secondary" onClick={() => void openOutput()}>
+                    {t("dub.download")}
+                  </Button>
+                ) : null}
                 <Button
                   variant="secondary"
                   onClick={() => void openSubtitles("srt", false)}
@@ -150,7 +223,22 @@ export function Dub(): React.JSX.Element {
                 {selected.separate ? null : (
                   <Badge tone="warning">{t("dub.separationOff")}</Badge>
                 )}
+                {selected.export_stale ? (
+                  <Badge tone="neutral">{t("dub.exportStale")}</Badge>
+                ) : null}
               </div>
+
+              {version > 0 ? (
+                <PreviewPlayer ref={player} dubId={selected.id} version={version} />
+              ) : null}
+
+              {(selected.speakers ?? []).length > 0 && selected.voice_profile_id ? (
+                <SpeakersPanel
+                  speakers={selected.speakers ?? []}
+                  voices={voices}
+                  onChange={(speaker, voice) => void onSpeakerVoice(speaker, voice)}
+                />
+              ) : null}
 
               {selected.segments.length === 0 ? (
                 <p className={styles.muted}>{t("dub.noTranslation")}</p>
@@ -166,7 +254,10 @@ export function Dub(): React.JSX.Element {
                       key={segment.index}
                       dubId={selected.id}
                       segment={segment}
+                      pending={pending.has(segment.index)}
+                      playable={version > 0}
                       onSaved={onSegmentSaved}
+                      onPlay={onPlay}
                     />
                   ))}
                 </>

@@ -23,6 +23,7 @@ import pytest
 from voxforge_core.config import Settings
 from voxforge_core.consent import ConsentClass
 from voxforge_core.db.base import Base, create_database_engine, session_scope
+from voxforge_core.db.dubs import Dub
 from voxforge_core.db.jobs import Base as JobsBase
 from voxforge_core.db.models import VoiceProfile
 from voxforge_core.jobs.kinds import dub
@@ -81,7 +82,7 @@ def _lines(path: Path) -> list[str]:
     return [line for line in path.read_text(encoding="utf-8").splitlines() if line]
 
 
-def _queue(store: JobStore, tmp_path: Path) -> str:
+def _queue(store: JobStore, tmp_path: Path) -> tuple[str, str]:
     source = tmp_path / "talk.mp4"
     source.write_bytes(b"\0" * 256)
     with session_scope(store.engine) as session:
@@ -95,12 +96,12 @@ def _queue(store: JobStore, tmp_path: Path) -> str:
         session.add(profile)
         session.flush()
         profile_id = profile.id
-    _dub_id, job_id = start_dub(
+    dub_id, job_id = start_dub(
         store.engine,
         store,
         DubOrder(source=source, target_language="en", voice_profile_id=profile_id),
     )
-    return job_id
+    return dub_id, job_id
 
 
 def _wait_for_renders(store: JobStore, job_id: str, count: int) -> int:
@@ -116,7 +117,7 @@ def _wait_for_renders(store: JobStore, job_id: str, count: int) -> int:
 def test_a_kill_inside_stage_7_costs_at_most_one_line(
     tmp_path: Path, data_dir: Path, store: JobStore
 ) -> None:
-    job_id = _queue(store, tmp_path)
+    dub_id, job_id = _queue(store, tmp_path)
 
     first = _start(data_dir)
     try:
@@ -147,8 +148,15 @@ def test_a_kill_inside_stage_7_costs_at_most_one_line(
     finished = store.get(job_id)
     assert finished is not None
     assert finished.state is JobState.SUCCEEDED, finished.error
-    assert finished.result is not None
-    assert Path(str(finished.result["output_path"])).is_file()
+    # The project row, not the job result: a result over the ledger's size
+    # bound is stored truncated, and a dub's result carries every line.
+    with session_scope(store.engine) as session:
+        project = session.get(Dub, dub_id)
+        assert project is not None
+        output = project.output_path
+        line_count = len(project.segments)
+    assert output is not None
+    assert Path(output).is_file()
 
     # The measurements that matter. Transcription ran once, not again on the
     # resume. Every line was rendered, and at most one of them twice: the one
@@ -156,5 +164,5 @@ def test_a_kill_inside_stage_7_costs_at_most_one_line(
     assert len(_lines(data_dir / "asr.log")) == 1
     renders = _lines(data_dir / "renders.log")
     distinct = set(renders)
-    assert len(distinct) == len(finished.result["segments"])  # type: ignore[arg-type]
+    assert len(distinct) == line_count
     assert len(renders) - len(distinct) <= 1, f"lines re-rendered: {renders}"
