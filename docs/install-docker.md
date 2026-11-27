@@ -56,6 +56,36 @@ scripts/voxforge transcribe media/interview.wav --format srt
 Files anywhere else are invisible to the containers, and the CLI says "no such
 file". That is deliberate: the backend cannot read your home directory.
 
+### Dubbing a video
+
+From the media folder, with the CLI:
+
+```sh
+cp ~/Videos/talk.mp4 media/
+scripts/voxforge models install opusmt en-de
+scripts/voxforge models install piper de_DE-thorsten-medium
+scripts/voxforge voices add Thorsten --model de_DE-thorsten-medium \
+  --consent licensed --consent-reference "Thorsten-Voice, CC0"
+scripts/voxforge dub media/talk.mp4 --to de --voice Thorsten --wait
+```
+
+Leave out `--voice` and the dub makes subtitles only. Add `--separate` to keep
+the music and effects under the new voice; that needs the separation profile
+(`docker compose --profile separation up -d engine-demucs`) and is slow.
+
+Or over HTTP, from anywhere, with no media folder involved:
+
+```sh
+curl -F file=@talk.mp4 http://127.0.0.1:8756/v1/dubs/uploads   # -> source_path
+curl -H 'content-type: application/json' http://127.0.0.1:8756/v1/dubs \
+  -d '{"source_path": "<source_path>", "target_language": "de", "voice_profile_id": "<id>"}'
+curl -o talk.de.mp4 http://127.0.0.1:8756/v1/dubs/<dub id>/output
+curl -o talk.de.srt http://127.0.0.1:8756/v1/dubs/<dub id>/subtitles
+```
+
+Uploads are capped at 8 GiB (`VOXFORGE_MAX_UPLOAD_BYTES`). The finished file has
+a provenance manifest at `…/output/provenance`.
+
 Everything VoxForge stores lives in a Docker volume named `voxforge_voxforge-data`:
 the database, models, takes, and logs. A volume rather than a host folder,
 because on macOS and Windows host folders are slow inside containers and SQLite
@@ -85,7 +115,15 @@ Set these in your environment or in a `.env` file next to `compose.yaml`:
   `compose.yaml` ever publishes anything wider.
 - Engines publish **no ports** and sit on a network with **no route out**. Only
   the api container can reach the internet, for model downloads and the
-  optional transcript-cleanup endpoint (ADR-014).
+  optional transcript-cleanup endpoint (ADR-014). Dubbing's reflect and adapt
+  passes use that same endpoint when it is enabled.
+- **A local LLM server is not at `127.0.0.1` from inside a container.**
+  `127.0.0.1` there is the container itself. To use Ollama or LM Studio on
+  your machine as the endpoint, point it at `http://host.docker.internal:<port>/v1`
+  on Docker Desktop. ADR-014's classifier files that name under "this
+  network" rather than "this machine" (it ends in `.internal`), so the
+  acknowledgement mentions the network. That is conservative but correct:
+  from inside the container, the name is not loopback.
 - Every container runs as an unprivileged user (uid 10001) with all Linux
   capabilities dropped and a read-only root filesystem.
 

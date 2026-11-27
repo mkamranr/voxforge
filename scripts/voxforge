@@ -6,6 +6,7 @@
 #   scripts/voxforge say --voice Narrator "Hello."
 #   scripts/voxforge transcribe media/interview.wav
 #   scripts/voxforge jobs list
+#   scripts/voxforge dub media/talk.mp4 --to de --voice Thorsten --wait
 #
 # The CLI reads the database directly -- by design, since M4: the moment you
 # want `jobs` is the moment the backend is misbehaving -- and the database lives

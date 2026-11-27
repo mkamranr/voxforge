@@ -28,6 +28,9 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT = "voxforge-it"
+#: Every engine service in compose.yaml. Listed rather than derived, so a new
+#: engine is a deliberate addition to what these tests hold to the boundary.
+ENGINE_SERVICES = ("engine-piper", "engine-whisper", "engine-opusmt")
 
 pytestmark = [
     pytest.mark.integration,
@@ -110,6 +113,11 @@ class Stack:
         with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
             return json.loads(response.read() or b"null")
 
+    def fetch(self, path: str) -> bytes:
+        url = f"http://127.0.0.1:{self.port}{path}"
+        with urllib.request.urlopen(url, timeout=60) as response:
+            return bytes(response.read())
+
     def healthy(self) -> bool:
         try:
             self.http("GET", "/healthz")
@@ -152,12 +160,12 @@ class TestBoundary:
         published = stack.compose("port", "api", str(stack.port)).strip()
         assert published == f"127.0.0.1:{stack.port}"
 
-    @pytest.mark.parametrize("engine", ["engine-piper", "engine-whisper"])
+    @pytest.mark.parametrize("engine", ENGINE_SERVICES)
     def test_engines_publish_nothing(self, stack: Stack, engine: str) -> None:
         result = stack.compose("port", engine, "7700", check=False)
         assert result.strip() in {"", ":0"}
 
-    @pytest.mark.parametrize("engine", ["engine-piper", "engine-whisper"])
+    @pytest.mark.parametrize("engine", ENGINE_SERVICES)
     def test_engines_have_no_route_out(self, stack: Stack, engine: str) -> None:
         """Spec §9's offline guarantee, structural rather than tested-for."""
         probe = stack.run(
@@ -168,12 +176,12 @@ class TestBoundary:
         )
         assert probe.returncode != 0
 
-    @pytest.mark.parametrize("engine", ["engine-piper", "engine-whisper"])
+    @pytest.mark.parametrize("engine", ENGINE_SERVICES)
     def test_engines_report_healthy(self, stack: Stack, engine: str) -> None:
         assert wait_until(lambda: stack.health_of(engine) == "healthy")
 
     def test_nothing_runs_as_root(self, stack: Stack) -> None:
-        for service in ("api", "engine-piper", "engine-whisper"):
+        for service in ("api", *ENGINE_SERVICES):
             assert stack.run(service, "id", "-u").stdout.strip() == "10001", service
 
 
@@ -255,3 +263,127 @@ class TestWorkloads:
         assert final["state"] == "succeeded", final.get("error")
         events = stack.http("GET", f"/v1/jobs/{job['id']}/events")
         assert any(event["type"] == "job.recovered" for event in events)
+
+
+@pytest.mark.requires_network
+class TestDubbing:
+    """A real clip through all nine stages, then again with the network cut.
+
+    Downloads Opus-MT en-de and a German voice (about 340 MB) on top of the
+    workload class's models.
+    """
+
+    @pytest.fixture(scope="class")
+    def clip(self, stack: Stack) -> str:
+        """English speech in an mpeg4 video, made inside the api container."""
+        for engine, key in (
+            ("piper", "en_US-lessac-medium"),
+            ("piper", "de_DE-thorsten-medium"),
+            ("whisper", "tiny.en"),
+            ("opusmt", "en-de"),
+        ):
+            installed = stack.run("api", "voxforge", "models", "install", engine, key)
+            assert installed.returncode == 0, installed.stderr
+        narrator = stack.http(
+            "POST",
+            "/v1/voices",
+            {
+                "name": "Speaker",
+                "engine_id": "piper",
+                "engine_voice_id": "en_US-lessac-medium",
+                "consent_class": "licensed",
+                "consent_reference": "Blizzard Challenge 2011 corpus",
+            },
+        )
+        take = stack.http(
+            "POST",
+            "/v1/synthesize",
+            {
+                "profile_id": narrator["id"],
+                "text": "The children are playing in the garden. It is a sunny day.",
+            },
+        )
+        source = "/data/media/uploads/clip.mp4"
+        made = stack.run(
+            "api",
+            "sh",
+            "-c",
+            "mkdir -p /data/media/uploads && /opt/ffmpeg/ffmpeg -v error -y "
+            "-f lavfi -i testsrc=size=320x240:rate=25 "
+            f"-i /data/takes/{take['id']}.wav -c:v mpeg4 -c:a aac -shortest {source}",
+        )
+        assert made.returncode == 0, made.stderr
+        return source
+
+    @pytest.fixture(scope="class")
+    def thorsten(self, stack: Stack, clip: str) -> str:
+        profile = stack.http(
+            "POST",
+            "/v1/voices",
+            {
+                "name": "Thorsten",
+                "engine_id": "piper",
+                "engine_voice_id": "de_DE-thorsten-medium",
+                "consent_class": "licensed",
+                "consent_reference": "Thorsten-Voice, CC0",
+            },
+        )
+        return str(profile["id"])
+
+    def _dub(self, stack: Stack, clip: str, voice: str) -> dict[str, Any]:
+        created = stack.http(
+            "POST",
+            "/v1/dubs",
+            {
+                "source_path": clip,
+                "target_language": "de",
+                "source_language": "en",
+                "voice_profile_id": voice,
+            },
+        )
+
+        def finished() -> bool:
+            state = stack.http("GET", f"/v1/jobs/{created['job_id']}")["state"]
+            return state in {"succeeded", "failed", "cancelled"}
+
+        assert wait_until(finished, timeout=900)
+        job = stack.http("GET", f"/v1/jobs/{created['job_id']}")
+        assert job["state"] == "succeeded", job.get("error")
+        return dict(created)
+
+    def test_a_clip_comes_back_dubbed_with_subtitles_and_provenance(
+        self, stack: Stack, clip: str, thorsten: str
+    ) -> None:
+        created = self._dub(stack, clip, thorsten)
+
+        video = stack.fetch(f"/v1/dubs/{created['id']}/output")
+        assert video[4:8] == b"ftyp", "not an MP4"
+        subtitles = stack.fetch(f"/v1/dubs/{created['id']}/subtitles").decode()
+        assert "-->" in subtitles
+        provenance = json.loads(
+            stack.fetch(f"/v1/dubs/{created['id']}/output/provenance")
+        )
+        assert provenance["watermark"]["present"] is True
+        assert provenance["generator"]["voice"] == "de_DE-thorsten-medium"
+
+    def test_the_same_dub_offline_is_byte_identical(
+        self, stack: Stack, clip: str, thorsten: str
+    ) -> None:
+        """Spec §9: with models installed, nothing in a dub needs the network."""
+        online = stack.fetch(
+            f"/v1/dubs/{self._dub(stack, clip, thorsten)['id']}/output"
+        )
+        egress, api = f"{PROJECT}_egress", f"{PROJECT}-api-1"
+        subprocess.run(  # noqa: S603
+            ["docker", "network", "disconnect", egress, api],  # noqa: S607
+            check=True,
+        )
+        try:
+            offline_id = self._dub(stack, clip, thorsten)["id"]
+            offline = stack.fetch(f"/v1/dubs/{offline_id}/output")
+        finally:
+            subprocess.run(  # noqa: S603
+                ["docker", "network", "connect", egress, api],  # noqa: S607
+                check=False,
+            )
+        assert offline == online

@@ -9,7 +9,7 @@ kind: tts
 # Piper has voices in roughly forty languages; these are the ones with a
 # catalog entry today. Adding a voice means adding its language here, so the
 # manifest never claims a language nothing installed can speak.
-languages: [en]
+languages: [en, de, fr]
 
 supports:
   # Fixed-speaker. This is the tier-wide constraint recorded in the ADR-004

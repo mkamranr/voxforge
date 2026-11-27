@@ -75,7 +75,8 @@ jobs:
       - run: docker compose build
       # Builds and starts the stack, proves the boundary (loopback publish,
       # engines with no route out, non-root), kills an engine and the api
-      # mid-job, and runs real synthesis and transcription across containers.
+      # mid-job, runs real synthesis and transcription across containers, and
+      # dubs a clip end to end, then again offline, comparing the outputs.
       - run: uv run pytest tests/integration/test_containers.py -v
         env:
           VOXFORGE_DOCKER_TESTS: "1"

@@ -149,3 +149,31 @@ unavailable rather than merely worse -- an honest failure, but a failure, where
 a single many-to-many model would have degraded instead. The model manager
 therefore has to resolve a *pair* rather than a name, and the interface has to
 say which directions are installed before a dub is started rather than after.
+
+## Amendment (M6, after ADR-018) — the archive's licence, not the card's
+
+- **Date:** 2026-11-26
+- **Status:** Accepted, corrects the table in the amendment above
+
+The table above records what each Hugging Face model card says. What VoxForge
+installs is not the Hugging Face upload but **Helsinki-NLP's original Marian
+release**, which each card links as "original weights". The engine converts it
+to CTranslate2 on first load with CTranslate2's own converter, which needs no
+PyTorch. That artefact carries its own `LICENSE` file, and for en-fr it does not
+agree with the card:
+
+| Pair | Hugging Face card | `LICENSE` in the installed archive |
+|---|---|---|
+| en-de | CC-BY-4.0 | CC-BY-4.0 |
+| en-fr | Apache-2.0 | CC-BY-4.0 |
+
+The archive is what is shipped, so its licence is the one recorded. Both
+catalog entries say CC-BY-4.0, and NOTICE gives the attribution that licence
+requires. The point the amendment above made — read the licence of the exact
+artefact, per pair — held, and was needed one level further down than it
+expected.
+
+Why the original release rather than a ready-made CTranslate2 copy: the
+obvious ones on Hugging Face (`gaudi/opus-mt-*-ctranslate2`) label en-de
+Apache-2.0, which no Helsinki-NLP source says. Metadata from a re-uploader is
+not a licence.

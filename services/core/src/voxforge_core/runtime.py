@@ -24,7 +24,9 @@ from voxforge_core.db.base import Base, create_database_engine
 from voxforge_core.engines.manifest import EngineManifest, ManifestError
 from voxforge_core.engines.registry import EngineRegistry
 from voxforge_core.models.manager import ModelManager
+from voxforge_core.separation.service import SeparationService
 from voxforge_core.synthesis import SynthesisService
+from voxforge_core.translation.engine import EngineTranslator
 
 __all__ = [
     "EngineServices",
@@ -87,6 +89,8 @@ class EngineServices:
     #: as a clear "nothing installed" rather than failing obscurely later.
     synthesis: SynthesisService | None = None
     transcription: TranscriptionService | None = None
+    translation: EngineTranslator | None = None
+    separation: SeparationService | None = None
 
     def close(self) -> None:
         """Stop any engine subprocess these services started.
@@ -96,7 +100,12 @@ class EngineServices:
         rather than asked -- and an engine that is killed has no chance to
         release whatever it was holding.
         """
-        for service in (self.synthesis, self.transcription):
+        for service in (
+            self.synthesis,
+            self.transcription,
+            self.translation,
+            self.separation,
+        ):
             if service is not None:
                 service.close()
 
@@ -159,6 +168,23 @@ def build_engine_services(
             models=models,
             manifest=asr,
             repo_root=repo_root,
+        )
+
+    mt = _first_runnable(registry, "mt")
+    if mt is None:
+        logger.warning("no translation engine is available on this platform")
+    else:
+        services.translation = EngineTranslator(
+            models=models, manifest=mt, repo_root=repo_root
+        )
+
+    separator = _first_runnable(registry, "separator")
+    if separator is None:
+        # Expected: separation is Linux-only and opt-in (ADR-020).
+        logger.info("no separation engine is available on this platform")
+    else:
+        services.separation = SeparationService(
+            models=models, manifest=separator, repo_root=repo_root
         )
 
     return services

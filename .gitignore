@@ -74,4 +74,4 @@ blob-report/
 .playwright/
 
 # --- Host folder bind-mounted read-only into the api container (compose.yaml) ---
-media/
+/media/

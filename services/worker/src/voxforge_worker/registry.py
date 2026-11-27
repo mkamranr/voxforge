@@ -13,11 +13,13 @@ can fix.
 from __future__ import annotations
 
 import logging
+from functools import partial
 
 from voxforge_core.jobs.definitions import JobRegistry
 from voxforge_core.jobs.kinds import dub, synthesize, transcribe
 from voxforge_core.media.service import MediaService
 from voxforge_core.runtime import EngineServices
+from voxforge_core.translation.reviewer import reviewer_from_settings
 
 __all__ = ["build_registry"]
 
@@ -42,13 +44,19 @@ def build_registry(services: EngineServices) -> JobRegistry:
         registry.register(
             dub.definition(
                 dub.DubServices(
-                    media=MediaService(services.settings.models_dir),
+                    media=MediaService(services.settings.ffmpeg_dir),
                     transcription=services.transcription,
                     db=services.db,
-                    # No MT engine exists yet. The translate stage reports its
-                    # absence as a setup problem, which is better than refusing
-                    # to register a job whose first five stages work.
-                    translator=None,
+                    # None when no MT engine is available. The translate stage
+                    # reports that as a setup problem, which is better than
+                    # refusing to register a job whose first five stages work.
+                    translator=services.translation,
+                    # Read per dub: the endpoint is a setting the user changes.
+                    reviewer_source=partial(
+                        reviewer_from_settings, services.settings.data_dir
+                    ),
+                    separator=services.separation,
+                    synthesis=services.synthesis,
                 )
             )
         )

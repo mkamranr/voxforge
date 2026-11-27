@@ -29,7 +29,9 @@ __all__ = [
     "FfmpegFailed",
     "FfmpegTools",
     "demux_command",
+    "mux_command",
     "probe_command",
+    "retime_command",
     "run_probe",
     "run_subprocess",
 ]
@@ -38,6 +40,16 @@ __all__ = [
 #: second resampling pass over the whole file.
 ASR_SAMPLE_RATE_HZ = 16_000
 ASR_CHANNELS = 1
+
+#: The rate a dub's voice is fitted, mixed and encoded at. Piper renders at
+#: 22.05 kHz and a bed from separation is 44.1 kHz; converging on the higher
+#: one in stage 8 means the mix never resamples the bed.
+DUB_SAMPLE_RATE_HZ = 44_100
+
+#: ``atempo`` accepts 0.5 to 100 per instance. The dub caps compression far
+#: inside that (``dubbing.rate``), so one instance is always enough, and a
+#: value outside it is a caller's bug rather than something to chain around.
+_ATEMPO_RANGE = (0.5, 100.0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,3 +185,101 @@ def run_probe(
         )
 
     return parse_probe(payload)
+
+
+def retime_command(
+    source: Path,
+    destination: Path,
+    tools: FfmpegTools,
+    speed: float,
+    sample_rate_hz: int = DUB_SAMPLE_RATE_HZ,
+) -> list[str]:
+    """Play ``source`` ``speed`` times faster, as mono WAV at the dub's rate.
+
+    ``atempo`` keeps the pitch, which is the point: a line sped up by
+    resampling alone would come out higher. At exactly 1.0 the filter is left
+    out, so a line that already fits is only resampled, not filtered.
+    """
+    low, high = _ATEMPO_RANGE
+    if not low <= speed <= high:
+        raise ValueError(f"speed {speed} is outside atempo's range {low}-{high}")
+    tempo = [] if speed == 1.0 else ["-filter:a", f"atempo={speed:.6f}"]
+    return [
+        str(tools.ffmpeg),
+        "-nostdin",
+        "-v",
+        "error",
+        "-y",
+        "-i",
+        str(source),
+        *tempo,
+        "-ac",
+        "1",
+        "-ar",
+        str(sample_rate_hz),
+        "-f",
+        "wav",
+        str(destination),
+    ]
+
+
+#: AAC at this rate is transparent for speech over a music bed, and is what
+#: ffmpeg's native encoder handles well. The LGPL build has no libfdk.
+DUB_AUDIO_BITRATE = "192k"
+
+
+def mux_command(
+    source: Path,
+    voice: Path,
+    destination: Path,
+    tools: FfmpegTools,
+    *,
+    has_video: bool,
+    bed: Path | None = None,
+    bed_level: float = 1.0,
+) -> list[str]:
+    """Mix ``voice`` over ``bed`` and put it in ``source``'s picture.
+
+    One call for the mix, the encode and the mux, so the audio is encoded
+    exactly once. The video stream is **copied**, never re-encoded: it costs
+    nothing, loses nothing, and needs no encoder the LGPL build lacks
+    (ADR-021's amendment). Only the first video stream is kept, and none of
+    the source's audio: without a bed, the dub replaces the original track.
+
+    ``normalize=0`` keeps amix from halving both inputs, which would leave
+    the voice 6 dB quieter than it was rendered for no reason.
+    """
+    if not 0.0 <= bed_level <= 1.0:
+        raise ValueError(f"bed_level {bed_level} is outside 0..1")
+    command = [
+        str(tools.ffmpeg),
+        "-nostdin",
+        "-v",
+        "error",
+        "-y",
+        "-i",
+        str(source),
+        "-i",
+        str(voice),
+    ]
+    if bed is not None:
+        command += [
+            "-i",
+            str(bed),
+            "-filter_complex",
+            f"[1:a]aformat=channel_layouts=stereo[voice];"
+            f"[2:a]volume={bed_level:.4f},aformat=channel_layouts=stereo[bed];"
+            "[voice][bed]amix=inputs=2:duration=longest:normalize=0[mix]",
+            "-map",
+            "[mix]",
+        ]
+    else:
+        command += ["-map", "1:a:0", "-ac", "2"]
+    if has_video:
+        command += ["-map", "0:v:0", "-c:v", "copy"]
+    command += ["-c:a", "aac", "-b:a", DUB_AUDIO_BITRATE]
+    if destination.suffix.lower() in {".mp4", ".m4a", ".mov", ".m4v"}:
+        # The index at the front, so the file plays while it downloads.
+        command += ["-movflags", "+faststart"]
+    command.append(str(destination))
+    return command

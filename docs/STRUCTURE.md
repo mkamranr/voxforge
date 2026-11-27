@@ -40,17 +40,21 @@ services/
   core/             config, paths, db, models, engines, audio                M0
     asr/              transcription, partials, dictation, subtitles          M3
     cleanup/          rules pass, endpoint client, address classifier        M3
-    dubbing/          subtitle rules, line wrapping, speech-rate fitting     M6
+    db/               models.py (M2-M3), jobs.py (M4), dubs.py (M6)         M0
+    dubbing/          subtitle rules, speech-rate fitting, voice timeline   M6
     jobs/             queue, state machines, checkpoints, event log          M4
       kinds/            synthesis, transcription, and dub job definitions    M4
     media/            container probing, ffmpeg command lines (ADR-021)      M6
     telemetry/        spans, metrics, JSON logs -- no exporter (ADR-017)     M4
-    translation/      the translate/reflect/adapt chain (ADR-019)            M6
+    translation/      the chain, the mt-engine client, the endpoint reviewer M6
+    separation/       client for the opt-in separator engine (ADR-020)       M6
     runtime.py        engine discovery, shared by backend and worker         M4
   engines/          one standalone project per engine, each with its own
                     lockfile and virtualenv -- NOT uv workspace members      M2
     piper/            Tier-0 TTS (GPL-3.0, onnxruntime 1.16.3, numpy<2)      M2
     whisper/          Tier-0 ASR (MIT, ctranslate2, onnxruntime 1.19)        M3
+    opusmt/           Tier-0 MT (MIT, ctranslate2, sentencepiece)            M6
+    demucs/           Tier-0 separation (MIT, torch 2.11 CPU), opt-in        M6
     gateway/          stdlib-only: one engine process per connection         M5
     Dockerfile        every engine image, parametrised by ENGINE             M5
   worker/           the job worker: claims, runs, checkpoints, resumes      M4
@@ -179,6 +183,7 @@ This is not architecture for its own sake. As of M3:
 | backend | 2.4.6 | absent | absent |
 | piper | **1.26.4** | **1.16.3** | absent |
 | whisper | 2.4.6 | 1.19.2 | 4.8.1 |
+| opusmt (M6) | from ctranslate2 | absent | 4.9.1 |
 
 Two engines with incompatible pins of both `onnxruntime` and NumPy's major
 version. A shared environment could not express that at all. See
@@ -187,7 +192,10 @@ version. A shared environment could not express that at all. See
 ## Data leaving the machine
 
 Exactly one path exists, and it is off by default: the optional transcript
-cleanup endpoint ([ADR-014](decisions/ADR-014-cleanup-endpoint.md)).
+cleanup endpoint ([ADR-014](decisions/ADR-014-cleanup-endpoint.md)). Since M6
+the same endpoint, under the same acknowledgement, also runs dubbing's reflect
+and adapt passes ([ADR-019](decisions/ADR-019-machine-translation-engine.md)).
+Dub segments are transcripts, and one setting means one place to turn it off.
 
 - **Transcript text only. Audio never leaves**, under any configuration.
 - The address is classified — this machine, this network, or outside — and the
@@ -219,7 +227,8 @@ engine joins a network with a route out.
 host 127.0.0.1:8756 ─publish─▶ [api]  backend ──stdin pipe──▶ worker
                                   │  shared volume voxforge-data:/data
                     internal net  ├──TCP──▶ [engine-piper]   gateway ─▶ engine
-                                  └──TCP──▶ [engine-whisper] gateway ─▶ engine
+                                  ├──TCP──▶ [engine-whisper] gateway ─▶ engine
+                                  └──TCP──▶ [engine-opusmt]  gateway ─▶ engine  (M6)
 ```
 
 - **The worker stays the backend's child**, inside the api container, so the

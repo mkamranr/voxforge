@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 __all__ = [
     "DubCreate",
@@ -29,6 +29,23 @@ class DubCreate(BaseModel):
     separate: bool = False
     #: How much of the original bed survives the remix, once there is one.
     bed_level: float = Field(default=1.0, ge=0.0, le=1.0)
+    #: The voice profile that speaks the dub. None for subtitles only: the
+    #: transcript and translation are still made, and nothing is voiced.
+    voice_profile_id: str | None = None
+    #: Spec §6.2: the dubbed voice is marked unless this is false *and* a
+    #: reason is given. Stage 1 refuses false without one.
+    watermark: bool = True
+    watermark_disabled_reason: str | None = None
+
+    @model_validator(mode="after")
+    def _no_silent_unmarking(self) -> DubCreate:
+        """Refuse an unmarked dub without a reason, before a job is queued."""
+        if not self.watermark and not (self.watermark_disabled_reason or "").strip():
+            raise ValueError(
+                "watermarking can only be disabled with watermark_disabled_reason "
+                "(spec §6.2)"
+            )
+        return self
 
 
 class SegmentEdit(BaseModel):
@@ -87,6 +104,9 @@ class DubSummary(BaseModel):
     duration_seconds: float | None
     separate: bool
     bed_level: float
+    voice_profile_id: str | None
+    #: Set once stage 9 has written the dubbed file.
+    output_path: str | None
     created_at: datetime
     segment_count: int
 

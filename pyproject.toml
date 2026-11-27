@@ -104,7 +104,7 @@ disallow_untyped_defs = false
 # ---------------------------------------------------------------------------
 [tool.pytest.ini_options]
 minversion = "8.0"
-testpaths = ["services/core/tests", "services/api/tests", "services/worker/tests", "services/engines/gateway/tests", "cli/tests", "tests"]
+testpaths = ["services/core/tests", "services/api/tests", "services/worker/tests", "services/engines/gateway/tests", "services/engines/opusmt/tests", "services/engines/demucs/tests", "cli/tests", "tests"]
 addopts = [
     "-ra",
     "--strict-markers",

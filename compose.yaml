@@ -57,6 +57,8 @@ services:
         condition: service_started
       engine-whisper:
         condition: service_started
+      engine-opusmt:
+        condition: service_started
 
   engine-piper:
     <<: *hardening
@@ -79,6 +81,41 @@ services:
       args:
         ENGINE: whisper
     image: voxforge/engine-whisper:${VOXFORGE_VERSION:-dev}
+    volumes:
+      - voxforge-data:/data
+    networks:
+      - engines
+
+  # Translation (ADR-019). Writes to /data as well as reading it: the first
+  # load of a language pair converts the installed archive beside it.
+  engine-opusmt:
+    <<: *hardening
+    build:
+      context: .
+      dockerfile: services/engines/Dockerfile
+      args:
+        ENGINE: opusmt
+    image: voxforge/engine-opusmt:${VOXFORGE_VERSION:-dev}
+    volumes:
+      - voxforge-data:/data
+    networks:
+      - engines
+
+  # Separation (ADR-020). Opt-in twice over: a dub must ask for it, and this
+  # service runs only with the profile on, so the PyTorch image is neither
+  # built nor started by a plain `docker compose up`:
+  #   docker compose --profile separation up -d
+  # Nothing depends on it; a dub that asks for separation without it is
+  # refused at stage 1 with that command in the message.
+  engine-demucs:
+    <<: *hardening
+    profiles: [separation]
+    build:
+      context: .
+      dockerfile: services/engines/Dockerfile
+      args:
+        ENGINE: demucs
+    image: voxforge/engine-demucs:${VOXFORGE_VERSION:-dev}
     volumes:
       - voxforge-data:/data
     networks:

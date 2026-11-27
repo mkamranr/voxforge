@@ -18,7 +18,7 @@ from sqlalchemy import Engine as DbEngine
 
 from voxforge_core.config import Settings
 from voxforge_core.db import session_scope
-from voxforge_core.db.models import Dub, DubSegment
+from voxforge_core.db.dubs import Dub, DubSegment
 from voxforge_core.jobs.definitions import JobRegistry
 from voxforge_core.jobs.kinds import dub
 from voxforge_core.jobs.state import JobState

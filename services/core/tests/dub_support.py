@@ -11,7 +11,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import numpy as np
+
 from voxforge_core.asr.transcription import TranscriptionRequest, TranscriptionResult
+from voxforge_core.audio.wav import AudioBuffer, read_wav, write_wav
 from voxforge_core.config import Settings
 from voxforge_core.jobs.definitions import JobRegistry
 from voxforge_core.jobs.kinds import dub
@@ -21,6 +24,7 @@ from voxforge_core.media.probe import (
     MediaProbe,
     VideoStream,
 )
+from voxforge_core.synthesis import SynthesisPlan, SynthesisRequest, SynthesisService
 from voxforge_worker.loop import WorkerLoop
 
 AUDIO = AudioStream(
@@ -41,6 +45,8 @@ class StubMedia:
     probe_error: Exception | None = None
     probed: list[Path] = field(default_factory=list)
     demuxed: list[tuple[Path, Path]] = field(default_factory=list)
+    retimed: list[tuple[Path, Path, float]] = field(default_factory=list)
+    muxed: list[dict[str, object]] = field(default_factory=list)
 
     def probe(self, source: Path) -> MediaProbe:
         self.probed.append(source)
@@ -48,10 +54,61 @@ class StubMedia:
             raise self.probe_error
         return self.probe_result
 
-    def demux(self, source: Path, destination: Path) -> None:
+    def demux(
+        self,
+        source: Path,
+        destination: Path,
+        *,
+        sample_rate_hz: int = 16_000,
+        channels: int = 1,
+    ) -> None:
         self.demuxed.append((source, destination))
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_bytes(b"RIFF" + b"\0" * 64)
+
+    def retime(
+        self,
+        source: Path,
+        destination: Path,
+        *,
+        speed: float,
+        sample_rate_hz: int = 44_100,
+    ) -> None:
+        """Resample without stretching: the tests are about which calls happen.
+
+        The output is still a real WAV at the requested rate, because stage 9
+        reads it and refuses one at the wrong rate.
+        """
+        self.retimed.append((source, destination, speed))
+        audio = read_wav(source)
+        count = round(audio.frames * sample_rate_hz / audio.sample_rate)
+        positions = np.linspace(0, audio.frames - 1, count)
+        samples = np.interp(positions, np.arange(audio.frames), audio.samples)
+        write_wav(destination, AudioBuffer(samples.astype(np.float32), sample_rate_hz))
+
+    def mux(
+        self,
+        source: Path,
+        voice: Path,
+        destination: Path,
+        *,
+        has_video: bool,
+        bed: Path | None = None,
+        bed_level: float = 1.0,
+    ) -> None:
+        """Record the mix it was asked for, and keep the voice track to inspect."""
+        self.muxed.append(
+            {
+                "source": source,
+                "voice": voice,
+                "has_video": has_video,
+                "bed": bed,
+                "bed_level": bed_level,
+                "destination": destination,
+            }
+        )
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(voice.read_bytes())
 
 
 @dataclass
@@ -124,3 +181,18 @@ class StubTranslator:
     def translate(self, text: str, source: str | None, target: str) -> str:
         self.calls.append((text, source, target))
         return f"{self.prefix} {text}"
+
+
+@dataclass
+class Counting:
+    """The real service, with a record of every line it was asked to speak."""
+
+    inner: SynthesisService
+    spoken: list[str] = field(default_factory=list)
+
+    def prepare(self, request: SynthesisRequest) -> SynthesisPlan:
+        return self.inner.prepare(request)
+
+    def render_one(self, plan: SynthesisPlan, text: str) -> AudioBuffer:
+        self.spoken.append(text)
+        return self.inner.render_one(plan, text)

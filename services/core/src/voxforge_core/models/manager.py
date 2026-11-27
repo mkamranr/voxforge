@@ -7,7 +7,7 @@ not pull the file out from under the other.
 
 from __future__ import annotations
 
-from contextlib import suppress
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -213,9 +213,12 @@ class ModelManager:
         directory = self.install_dir(spec.engine_id, spec.key)
         for file in spec.files:
             (directory / file.filename).unlink(missing_ok=True)
+        # The whole directory, not only the files the catalog names: an engine
+        # may derive files beside them -- Opus-MT converts its archive on first
+        # load -- and an uninstall that left those behind would not remove
+        # what it installed (spec section 9).
         if directory.is_dir():
-            with suppress(OSError):
-                directory.rmdir()
+            shutil.rmtree(directory, ignore_errors=True)
 
         for file in spec.files:
             self.store.remove(file.sha256)

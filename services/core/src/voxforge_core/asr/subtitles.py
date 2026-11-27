@@ -2,8 +2,8 @@
 
 **These are valid subtitle files, not compliant ones.** Spec §3 requires
 Netflix-style rules — at most 42 characters per line, at most 17 characters per
-second, at most two lines, a minimum duration — and enforcing those is M6's
-subtitle-segmentation work, alongside the lint panel that reports violations.
+second, at most two lines, a minimum duration. Those are enforced by the dub
+pipeline (``dubbing.segmentation`` and ``dubbing.subtitles``), not here.
 
 M3 emits what the ASR produced, timed as the ASR timed it. A segment here may
 well be too long to read. Saying so plainly is better than shipping an export

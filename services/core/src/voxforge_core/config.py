@@ -83,6 +83,25 @@ class Settings(BaseSettings):
         ),
     )
 
+    ffmpeg_dir: Path | None = Field(
+        default=None,
+        description=(
+            "Directory holding ffmpeg and ffprobe. The api image sets it to the "
+            "pinned LGPL build it ships (ADR-021). Unset means PATH, which is "
+            "for host test runs."
+        ),
+    )
+
+    max_upload_bytes: int = Field(
+        default=8 * 1024**3,
+        gt=0,
+        description=(
+            "Largest file POST /v1/dubs/uploads accepts. 8 GiB covers a "
+            "feature film at broadcast bitrate; past that, mount the folder "
+            "instead (the media bind mount)."
+        ),
+    )
+
     json_logs: bool = Field(
         default=False,
         description="Structured JSON logs, behind a flag per gap G6.",
@@ -167,6 +186,16 @@ class Settings(BaseSettings):
     def logs_dir(self) -> Path:
         """Root for application and pipeline logs."""
         return self.data_dir / "logs"
+
+    @property
+    def uploads_dir(self) -> Path:
+        """Files sent to ``POST /v1/dubs/uploads``, under generated names."""
+        return self.data_dir / "media" / "uploads"
+
+    @property
+    def exports_dir(self) -> Path:
+        """Finished dubs, one folder per project. Stage 9 writes here."""
+        return self.data_dir / "exports"
 
     @property
     def scratch_dir(self) -> Path:

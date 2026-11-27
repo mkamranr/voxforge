@@ -5,12 +5,11 @@ dubbing, system-wide dictation, and long-form narration. Everything a hosted
 voice API does, except the audio never leaves your machine unless you explicitly
 send it somewhere. No account, no API key, no credits.
 
-> **Status: M5 — runs on Docker.** The backend and each speech engine now run
-> in their own container ([ADR-018](docs/decisions/ADR-018-containerised-runtime.md)),
-> and the desktop app starts them. It makes audio, it reads audio, and long work
-> survives being killed. **It cannot clone a voice, and dictation is not
-> system-wide** — both explained below. It cannot dub yet. See the
-> [roadmap](#roadmap).
+> **Status: M6 — dubs video.** A video goes in, and a dubbed video, its
+> subtitles and a provenance manifest come out, offline, on Docker
+> ([ADR-018](docs/decisions/ADR-018-containerised-runtime.md)). **One voice
+> speaks for every speaker, it cannot clone a voice, and dictation is not
+> system-wide**. All three are explained below. See the [roadmap](#roadmap).
 
 ## What works today
 
@@ -27,11 +26,15 @@ send it somewhere. No account, no API key, no credits.
 | Speech to text | ✅ Whisper, CPU-only, 3–12× realtime |
 | Live dictation | ✅ global shortcut, overlay, clipboard |
 | Transcript cleanup | ✅ rules pass, optional local LLM endpoint |
-| Subtitle export | ⚠️ valid SRT/VTT, **compliance rules land in M6** |
+| Subtitle export | ✅ SRT/VTT/dual-language, Netflix line and reading-rate rules |
+| Video dubbing | ✅ transcribe → translate → speak → fit → mux, checkpointed per line |
+| Translation | ✅ offline Opus-MT, en→de and en→fr; optional LLM review pass |
+| Background preservation | ⚠️ opt-in Demucs separation, **slower than realtime** |
+| **Multi-speaker dubs** | ❌ **one voice for everyone until M7** — see below |
 | Durable job queue | ✅ survives `kill -9`, resumes at the sentence it reached |
 | Job timeline | ✅ live progress per stage, in the app and the terminal |
 | Metrics and traces | ✅ in-process behind a flag, **nothing is ever sent** |
-| `voxforge` CLI | ✅ `say`, `transcribe`, `detect`, `voices`, `models`, `jobs` |
+| `voxforge` CLI | ✅ `say`, `transcribe`, `dub`, `detect`, `voices`, `models`, `jobs` |
 | **Voice cloning** | ❌ **not until M10** — see below |
 | **System-wide dictation** | ❌ clipboard, not keystroke injection — see below |
 | Languages | ✅ English, Arabic (RTL), German |
@@ -201,10 +204,23 @@ enough to the line that shipping it should be argued on its own merits rather
 than arriving as a convenience.
 [ADR-013](docs/decisions/ADR-013-dictation-scope.md) has the reasoning.
 
-**Subtitles are valid, not compliant.** SRT and VTT export works. The Netflix
-line-length and reading-rate rules in the specification are enforced from M6,
-and the export carries a header saying so rather than letting you find out from
-a rejected delivery.
+**A dub has one voice.** Speaker diarization is deferred
+([ADR-020](docs/decisions/ADR-020-separation-and-diarization.md)), so a
+two-person interview comes back with one person speaking both parts. Every
+segment already records a speaker, so the fix in M7 migrates nothing.
+
+**Dubs keep the music only if you ask, and wait.** Without separation the new
+voice replaces the whole original track, music and effects included. With it,
+Demucs keeps them, at 1.39× the video's length on the slowest supported
+machine. That is more than the whole ten-minute budget for a ten-minute video,
+which is why it is off by default.
+
+**English into German or French, for now.** Those are the pairs with both a
+translation model and a voice in the catalog.
+
+**Transcription subtitles are valid, not compliant.** The dubbing pipeline
+enforces the Netflix rules. Plain `voxforge transcribe --format srt` does not,
+and its help and the app say so.
 
 **The watermark is not forensic-grade.** It answers "did VoxForge probably
 generate this?" honestly. It does not answer "can this be proven against a
@@ -241,7 +257,7 @@ rather than estimated.
 | **M3** | Transcribe + dictate | done |
 | **M4** | Job engine: queue, checkpointing, resume, metrics | done |
 | **M5** | Containerised deployment: one container per engine | done |
-| M6 | Dubbing v1 | |
+| **M6** | Dubbing v1: translate, speak, fit, mux; opt-in separation | done |
 | M7 | Incremental re-dub + directorial layer | |
 | M8 | Long-form: EPUB/PDF import, `.m4b` export | |
 | M9 | Interop: OpenAI-compatible API, MCP, `.voxproj`, published images | |

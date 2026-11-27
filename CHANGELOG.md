@@ -6,6 +6,85 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### M6 — Dubbing v1
+
+A video goes in. Out come a dubbed video, its subtitles in both languages, and
+a provenance manifest. All nine stages run offline once the models are
+installed, and each is checkpointed.
+
+#### Added
+
+- **The dub job's nine stages**: ingest, demux, separate, transcribe, segment,
+  translate, synthesize, fit, mux. Stage 1 refuses, within a second, anything
+  that would otherwise fail late: no audio track, no ffmpeg, a language pair no
+  installed model translates, separation with no separator running, a voice
+  that does not speak the target language, an unmarked dub with no reason.
+- **Offline translation**: Opus-MT through CTranslate2 in its own engine
+  container ([ADR-019](docs/decisions/ADR-019-machine-translation-engine.md)).
+  en→de and en→fr ship in the catalog. The models are Helsinki-NLP's original
+  Marian archives, converted on first load with no PyTorch. ADR-019's
+  reflect/adapt chain runs through the ADR-014 endpoint when one is
+  configured, and is reported as unavailable when not.
+- **Subtitles under Netflix's rules** (≤ 42 characters a line, ≤ 2 lines,
+  ≤ 17 characters a second, minimum duration), exported as SRT, VTT or
+  dual-language SRT.
+- **A three-column review** of source, literal and adapted text, with a
+  subtitle lint panel. A human edit survives a re-run, and it is what gets
+  spoken.
+- **Speech in the target language** from M2's synthesis, checkpointed per line
+  by content address. A resumed dub renders only the lines it is missing, and
+  a repeated line is rendered once. Two voices were added for it: Thorsten
+  (German, CC0) and SIWIS (French, CC-BY-4.0).
+- **Fitting each line into its shot** with ffmpeg's `atempo`: compress up to
+  15%, then borrow the following silence, then report the overflow for a human
+  to fix ([ADR-022](docs/decisions/ADR-022-time-stretch.md)).
+- **The mix and mux in one ffmpeg call.** The picture is copied, never
+  re-encoded. The voice goes over the separated bed at `bed_level`, the audio
+  is AAC, and the voice track is watermarked. A dub with no voice makes
+  subtitles only.
+- **Optional source separation**: Demucs `htdemucs`, in an image built only
+  under the `separation` compose profile
+  ([ADR-020](docs/decisions/ADR-020-separation-and-diarization.md)).
+- **ffmpeg in the api image**: a dated BtbN LGPL build, checked against its
+  SHA-256 at build time ([ADR-021](docs/decisions/ADR-021-ffmpeg-acquisition.md)).
+- **Getting media in and out**: `POST /v1/dubs/uploads`, `GET
+  /v1/dubs/{id}/output` and `…/output/provenance`, plus `voxforge dub`
+  (with `--wait`) through `scripts/voxforge`.
+
+#### Fixed
+
+- `.gitignore` ignored `services/core/src/voxforge_core/media/` along with the
+  top-level `media/` folder it was written for, so a new module there would
+  have been left out of a commit without a word.
+
+#### Proven
+
+- A worker killed inside stage 7 costs at most one line: transcription is not
+  repeated, and every line is rendered once except the one in flight
+  (`tests/integration/test_dub_kill_and_resume.py`). With piece reuse switched
+  off, the test fails.
+- The watermark survives the dub. Marked a line at a time on the track's own
+  chip sequence, the voice measured 0.093 before encoding, 0.091 after AAC, and
+  0.044 / 0.040 over a noise bed at 0.5 / 1.0, against a 0.035 threshold.
+  Marking the lines separately, without that alignment, measured as unmarked.
+- Stages 6 to 9 take about a minute per ten minutes of video on dev-win
+  ([benchmarks](docs/benchmarks.md#dubbing--m6)).
+
+#### Known limitations
+
+- **One voice speaks for everyone.** Diarization is deferred (ADR-020). Every
+  segment carries a speaker field so M7 migrates nothing.
+- **English into German or French only**, the pairs with a catalog model and
+  a voice. A catalog test fails if a translation target has no voice.
+- **Separation is slow**: RTF 1.39 on dev-intel, more than the whole §2
+  budget, which is why it is opt-in.
+- **A loud bed thins the watermark** in the final mix. The voice track itself
+  is always marked and the manifest says so. It does not promise that every
+  mix detects.
+- **Not yet run in a container.** The dubbing container tests (end to end, and
+  offline with byte-identical output) and a 10-minute end-to-end wall clock
+  need Docker, and this machine has none. They run in CI's Linux job.
+
 ### M5 — Containerised deployment
 
 A milestone the specification did not have. Deployment on Docker became a

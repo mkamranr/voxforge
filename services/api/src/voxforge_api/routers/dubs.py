@@ -20,7 +20,6 @@ from fastapi import APIRouter, HTTPException, Query, Response, status
 from sqlalchemy import select
 
 from voxforge_api.dependencies import ResourcesDep
-from voxforge_api.routers.jobs import STAGE_NAMES
 from voxforge_api.schemas.dubs import (
     DubCreate,
     DubCreated,
@@ -31,7 +30,7 @@ from voxforge_api.schemas.dubs import (
     ViolationRead,
 )
 from voxforge_core.db.base import session_scope
-from voxforge_core.db.models import Dub, DubSegment
+from voxforge_core.db.dubs import Dub, DubSegment
 from voxforge_core.dubbing.export import to_dual_srt, to_srt, to_vtt
 from voxforge_core.dubbing.subtitles import (
     SubtitleRules,
@@ -39,8 +38,7 @@ from voxforge_core.dubbing.subtitles import (
     lint,
     wrap_lines,
 )
-from voxforge_core.jobs.kinds import dub as dub_kind
-from voxforge_core.jobs.records import StageSpec
+from voxforge_core.jobs.kinds.dub.projects import DubOrder, start_dub
 
 router = APIRouter(prefix="/v1/dubs", tags=["dubs"])
 
@@ -92,6 +90,8 @@ def _summary(project: Dub, segment_count: int) -> DubSummary:
         duration_seconds=project.duration_seconds,
         separate=project.separate,
         bed_level=project.bed_level,
+        voice_profile_id=project.voice_profile_id,
+        output_path=project.output_path,
         created_at=project.created_at,
         segment_count=segment_count,
     )
@@ -99,40 +99,30 @@ def _summary(project: Dub, segment_count: int) -> DubSummary:
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_dub(payload: DubCreate, resources: ResourcesDep) -> DubCreated:
-    """Create a project and queue the job that fills it."""
-    source = Path(payload.source_path)
-    if not source.is_file():
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND, f"source not found: {payload.source_path}"
-        )
+    """Create a project and queue the job that fills it.
 
-    with session_scope(resources.db) as session:
-        project = Dub(
-            source_path=str(source),
-            source_label=source.name,
-            source_language=payload.source_language,
-            target_language=payload.target_language,
-            separate=payload.separate,
-            bed_level=payload.bed_level,
-        )
-        session.add(project)
-        session.flush()
-        dub_id = project.id
-
-    job_id = resources.require_jobs().create(
-        dub_kind.KIND,
-        {
-            "dub_id": dub_id,
-            "source_path": str(source),
-            "target_language": payload.target_language,
-            "source_language": payload.source_language,
-            "separate": payload.separate,
-        },
-        # The jobs router's table, not a second copy of it:
-        # test_job_stage_names.py holds that one to the real definition,
-        # and a private duplicate here would sit outside that guard.
-        [StageSpec(name) for name in STAGE_NAMES[dub_kind.KIND]],
+    The voice and the watermark are checked here as well as at stage 1,
+    because here a bad order is a 404 or 422 on the request that made it
+    rather than a failed job to go and find.
+    """
+    order = DubOrder(
+        source=Path(payload.source_path),
+        target_language=payload.target_language,
+        source_language=payload.source_language,
+        separate=payload.separate,
+        bed_level=payload.bed_level,
+        voice_profile_id=payload.voice_profile_id,
+        watermark=payload.watermark,
+        watermark_disabled_reason=payload.watermark_disabled_reason,
     )
+    try:
+        dub_id, job_id = start_dub(resources.db, resources.require_jobs(), order)
+    except (FileNotFoundError, LookupError) as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(error)) from error
+    except ValueError as error:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)
+        ) from error
 
     return DubCreated(id=dub_id, job_id=job_id, target_language=payload.target_language)
 

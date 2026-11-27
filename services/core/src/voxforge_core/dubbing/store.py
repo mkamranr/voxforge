@@ -15,6 +15,7 @@ the pipeline produced and only the adaptation was overridden.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import Engine as DbEngine
@@ -22,9 +23,15 @@ from sqlalchemy import select
 
 from voxforge_core.addressing import content_address
 from voxforge_core.db.base import session_scope
-from voxforge_core.db.models import Dub, DubSegment
+from voxforge_core.db.dubs import Dub, DubSegment
 
-__all__ = ["save_segments", "segment_address"]
+__all__ = [
+    "edited_texts",
+    "record_fit",
+    "record_output",
+    "save_segments",
+    "segment_address",
+]
 
 
 def segment_address(text: str, target_language: str) -> str:
@@ -100,3 +107,38 @@ def save_segments(
         # transcript no longer contains.
         for stale in existing.values():
             session.delete(stale)
+
+
+def edited_texts(db: DbEngine, dub_id: str) -> dict[int, str]:
+    """The wording a human set, by segment index.
+
+    Stage 7 speaks these instead of what stage 6 produced. Without this the
+    edit would survive in the database and in the subtitles, and the dub
+    would say something else -- the review UI's whole promise, broken
+    audibly.
+    """
+    with session_scope(db) as session:
+        rows = session.scalars(
+            select(DubSegment).where(
+                DubSegment.dub_id == dub_id, DubSegment.edited.is_(True)
+            )
+        )
+        return {row.index: row.adapted_text for row in rows if row.adapted_text}
+
+
+def record_fit(db: DbEngine, dub_id: str, fitted: Mapping[int, float]) -> None:
+    """Store each segment's duration after stage 8, by index."""
+    with session_scope(db) as session:
+        for row in session.scalars(
+            select(DubSegment).where(DubSegment.dub_id == dub_id)
+        ):
+            if row.index in fitted:
+                row.fitted_seconds = fitted[row.index]
+
+
+def record_output(db: DbEngine, dub_id: str, path: Path) -> None:
+    """Store where stage 9 wrote the dubbed file."""
+    with session_scope(db) as session:
+        project = session.get(Dub, dub_id)
+        if project is not None:
+            project.output_path = str(path)

@@ -9,6 +9,7 @@ before it has been measured.
 | ID | Machine | Notes |
 |---|---|---|
 | **dev-intel** | MacBook Pro, Intel i7-6820HQ (4C/8T, 2.7 GHz), 16 GB RAM, Intel HD 530 + Radeon Pro 455, macOS 12.7.6, x86_64 | The development machine. No CUDA, no MPS. Represents the G7 tier. |
+| **dev-win** | Desktop, Intel i7-6700K (4C/8T, 4.0 GHz), 32 GB RAM, Windows 10 Enterprise, x86_64 | Used from M6. Native binaries of the versions the images pin, run on the host: Docker is not installed on it, so container overhead is not in its numbers. |
 | _apple-silicon_ | — | **Not yet available.** The §1 latency target of ≤5 s per sentence is unmeasured. |
 | _cuda-midrange_ | — | **Not yet available.** The §1 target of ≤3 s per sentence is unmeasured. |
 
@@ -162,6 +163,53 @@ target in the support matrix** — a ten-year-old CPU with no MPS and no CUDA.
 These figures are close to a worst case, not a typical one, which is why the
 amendment makes separation opt-in rather than removing it.
 
+## Dubbing — M6
+
+Measured on **dev-win** with the components the images pin: Opus-MT en-de
+(int8 CTranslate2), Piper `de_DE-thorsten-medium` on piper-tts 1.7.0, and the
+api image's ffmpeg (BtbN n8.1.3 LGPL; its win64 build of the same release).
+The 10-minute column is 150 lines, one every 4 s.
+
+| Stage | Per unit | 10-minute dub |
+|---|---|---|
+| 6 · translate, beam 4, one line per call | 53 ms/line (load 0.29 s) | ≈ 8 s |
+| 7 · synthesize | 0.13 s/line, **RTF 0.055** (load 0.6–1.3 s) | ≈ 19 s |
+| 8 · fit (`atempo` + resample to 44.1 kHz) | 58 ms/line | 8.7 s |
+| 9 · lay out and watermark the voice track | — | 4.4 s |
+| 9 · mux, voice only (picture copied, AAC 192k) | — | 17.3 s |
+| 9 · mux over a stereo bed at 0.8 | — | 13.0 s |
+
+**Stages 6 to 9 take about a minute for ten minutes of video.** The §2 budget
+is ten minutes for the whole dub, so the tail of the pipeline is not where it
+goes. ASR is (M3's numbers above, on dev-intel; this machine has no whisper
+environment), and separation would be if it were on (RTF 1.39, which is why it
+is opt-in).
+
+How these were measured, and their limits:
+
+- Stage 7 timed ten distinct German sentences, warm, twice: 1.27 s and 1.26 s
+  for 23 s of audio. This RTF is not comparable to M2's 0.297: that was a
+  different machine and an older Piper.
+- Stages 8 and 9 used synthetic lines (noise under a syllable-rate envelope,
+  2.6 to 4.2 s each). Their cost depends on duration, not content, which makes
+  that valid for timing and for nothing else.
+- Muxing a voice alone measured slower than muxing it over a bed, three runs
+  out of three (17.3–17.5 s against 13.0 s). It is reported as measured rather
+  than explained.
+- No figure here includes Docker Desktop's file-sharing or virtualisation
+  overhead. That is the CI Linux job's to measure, and it is not yet recorded.
+
+### Watermark through the dub
+
+From [ADR-022](decisions/ADR-022-time-stretch.md): lines fitted with `atempo`,
+marked a line at a time, muxed to AAC 192k and decoded. Threshold 0.035.
+
+| | Confidence |
+|---|---|
+| Voice track before encoding | 0.093 |
+| Voice only, after AAC | 0.091 |
+| Over a pink-noise bed at 0.5 / 1.0 | 0.044 / 0.040 |
+
 ## Watermark — M2
 
 Measured on **dev-intel**, on real Piper speech. Scheme `voxforge-ss-v1`,
@@ -286,7 +334,7 @@ Honesty about coverage matters more than a full-looking table.
 |---|---|
 | Cloning speaker similarity | **Tier 0 does not clone at all** — see the [ADR-004 amendment](decisions/ADR-004-tier0-cpu-engine-tier.md). There is nothing to measure until M10. |
 | Naturalness | Piper is a VITS-class model and audibly synthetic. The §1 bar is measured by the M11 eval harness, not asserted before then. |
-| Lossy-codec watermark survival | ffmpeg is not installed here. Measurable from M6. |
+| Lossy-codec watermark survival on arbitrary audio | AAC 192k through the dub pipeline is measured above. Other codecs and bitrates, and audio not made by the pipeline, are the M11 eval harness's. |
 | Word error rate | Needs a labelled fixture set; the M11 eval harness builds one. Word-perfect on our own synthesized speech, which is a far easier case than real recordings. |
 | Dictation accuracy over long sessions | Only short sessions have been driven end to end. |
 | Incremental re-dub | M7. This is the headline number and belongs in the README once it exists. |

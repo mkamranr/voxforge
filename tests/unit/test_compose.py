@@ -164,3 +164,26 @@ class TestImages:
         assert commands
         assert commands[-1].startswith("[")
         assert '"sh"' not in commands[-1]
+
+
+class TestSeparationIsOptIn:
+    """ADR-020: separation costs more than the north star allows, so it is opt-in.
+
+    At the stack level that means its image is not built or started by a plain
+    `docker compose up`, and nothing waits for it.
+    """
+
+    def test_the_separator_is_behind_its_profile(self, compose: dict[str, Any]) -> None:
+        assert _services(compose)["engine-demucs"].get("profiles") == ["separation"]
+
+    def test_nothing_depends_on_it(self, compose: dict[str, Any]) -> None:
+        for name, service in _services(compose).items():
+            depends = service.get("depends_on") or {}
+            assert "engine-demucs" not in depends, name
+
+    def test_every_other_engine_starts_by_default(
+        self, compose: dict[str, Any]
+    ) -> None:
+        for name, service in _engine_services(compose).items():
+            if name != "engine-demucs":
+                assert not service.get("profiles"), name

@@ -75,6 +75,73 @@ class TestCreate:
         )
         assert response.status_code == 422
 
+    def test_without_a_voice_the_dub_is_subtitles_only(
+        self, client: TestClient, tmp_video: str
+    ) -> None:
+        body = client.get(f"/v1/dubs/{_create(client, tmp_video)}").json()
+        assert body["voice_profile_id"] is None
+        assert body["output_path"] is None
+
+    def test_records_the_voice_it_will_speak_in(
+        self, client: TestClient, tmp_video: str
+    ) -> None:
+        voice = client.post(
+            "/v1/voices",
+            json={
+                "name": "Thorsten",
+                "engine_id": "piper",
+                "engine_voice_id": "de_DE-thorsten-medium",
+                "consent_class": "synthetic",
+            },
+        )
+        assert voice.status_code == 201, voice.text
+        profile_id = voice.json()["id"]
+
+        dub_id = _create(client, tmp_video, voice_profile_id=profile_id)
+
+        assert client.get(f"/v1/dubs/{dub_id}").json()["voice_profile_id"] == (
+            profile_id
+        )
+
+    def test_an_unknown_voice_is_404_before_anything_is_queued(
+        self, client: TestClient, tmp_video: str
+    ) -> None:
+        response = client.post(
+            "/v1/dubs",
+            json={
+                "source_path": tmp_video,
+                "target_language": "de",
+                "voice_profile_id": "nope",
+            },
+        )
+        assert response.status_code == 404
+        assert "no voice profile" in response.json()["detail"]
+        assert client.get("/v1/dubs").json() == []
+
+
+class TestWatermark:
+    def test_cannot_be_disabled_without_a_reason(
+        self, client: TestClient, tmp_video: str
+    ) -> None:
+        response = client.post(
+            "/v1/dubs",
+            json={
+                "source_path": tmp_video,
+                "target_language": "de",
+                "watermark": False,
+            },
+        )
+        assert response.status_code == 422
+        assert "§6.2" in response.text
+
+    def test_can_be_disabled_with_one(self, client: TestClient, tmp_video: str) -> None:
+        _create(
+            client,
+            tmp_video,
+            watermark=False,
+            watermark_disabled_reason="marked downstream by the broadcaster",
+        )
+
 
 class TestRead:
     def test_lists_nothing_initially(self, client: TestClient) -> None:

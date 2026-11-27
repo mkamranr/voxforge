@@ -98,3 +98,48 @@ reported honestly rather than hidden behind a spinner.
 **A binary in the cache is a new class of thing.** Eviction has to know it is
 not evictable while a dub is running, and the uninstall report has to name it
 as a program rather than as a model.
+
+## Amendment (M6, after ADR-018) — the image is the distribution
+
+- **Date:** 2026-11-26
+- **Status:** Accepted, replaces "How it arrives" above. "Which build" and
+  "Failing well" stand.
+
+ADR-018 made Docker the only runtime after this ADR was accepted, and before
+the fetcher was built: only the lookup existed. That changes the comparison in
+"How it arrives". Bundling was rejected because it grew every installer
+whether or not the user dubbed anything. With containers the api image is the
+installer, it is already several GB, and a static ffmpeg adds about 130 MB to
+the download (unmeasured in the built image). Fetching on first run would mean
+a second mechanism inside a container whose purpose is to arrive complete.
+
+**ffmpeg is copied into the api image at build time.**
+
+- A build stage downloads a **dated** BtbN LGPL static build, never a
+  `latest` tag, for `linux64` or `linuxarm64` according to `TARGETARCH`. It
+  checks the archive against a SHA-256 written in `services/api/Dockerfile`, and
+  keeps `ffmpeg`, `ffprobe` and the licence file in `/opt/ffmpeg`. A mismatch
+  fails the build.
+- The image sets `VOXFORGE_FFMPEG_DIR=/opt/ffmpeg`. `media/tools.py` looks
+  there and then on `PATH`. `PATH` is only for host test runs. The model-cache
+  lookup is removed, so there is one mechanism.
+- The licence was read from the downloaded archive, as this ADR requires:
+  LGPL version 3. NOTICE names the build and the release.
+  `tests/unit/test_api_image_ffmpeg.py` fails if the pin stops being dated,
+  loses a checksum, moves to a GPL flavour, or drifts from NOTICE.
+
+### What this costs instead
+
+- **The platform matrix shrinks to two** (Linux amd64 and arm64), because
+  macOS and Windows run the Linux image. That is most of what "The cost that
+  was accepted" described, and it goes away.
+- **BtbN prunes old autobuilds.** A pinned release eventually disappears, and
+  the build then fails at the checksum stage's download. That is the right
+  failure. The fix is a deliberate bump of five values and NOTICE, and M9's
+  published images remove the problem for users, who will pull rather than
+  build.
+- **No `libx264`**, which the LGPL build does not have. Nothing in M6 encodes
+  video: stage 9 copies the video stream and encodes audio with ffmpeg's native
+  AAC encoder. The real-ffmpeg integration test now makes its fixture with
+  `mpeg4`, so it runs on the binary users get. It has been run against the
+  Windows build from the same pinned release.

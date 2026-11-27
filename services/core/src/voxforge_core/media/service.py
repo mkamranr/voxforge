@@ -16,10 +16,15 @@ import shutil
 from pathlib import Path
 
 from voxforge_core.media.ffmpeg import (
+    ASR_CHANNELS,
+    ASR_SAMPLE_RATE_HZ,
+    DUB_SAMPLE_RATE_HZ,
     CommandRunner,
     FfmpegFailed,
     FfmpegTools,
     demux_command,
+    mux_command,
+    retime_command,
     run_probe,
     run_subprocess,
 )
@@ -30,16 +35,16 @@ __all__ = ["MediaService"]
 
 
 class MediaService:
-    """Probing and demuxing, backed by a located ffmpeg."""
+    """Probing, demuxing, retiming and muxing, backed by a located ffmpeg."""
 
     def __init__(
         self,
-        cache_root: Path,
+        tools_dir: Path | None,
         runner: CommandRunner = run_subprocess,
         which: PathLookup = shutil.which,
     ) -> None:
-        """Build a service that will look for its tools under ``cache_root``."""
-        self._cache_root = cache_root
+        """Build a service that looks for its tools in ``tools_dir``, then PATH."""
+        self._tools_dir = tools_dir
         self._runner = runner
         self._which = which
         self._tools: FfmpegTools | None = None
@@ -52,16 +57,87 @@ class MediaService:
         are none, which is what stage 1 of the dub job reports.
         """
         if self._tools is None:
-            self._tools = locate_tools(self._cache_root, self._which)
+            self._tools = locate_tools(self._tools_dir, self._which)
         return self._tools
 
     def probe(self, source: Path) -> MediaProbe:
         """What is in ``source``."""
         return run_probe(source, self.tools, self._runner)
 
-    def demux(self, source: Path, destination: Path) -> None:
-        """Write ``source``'s audio to ``destination`` as a WAV."""
+    def demux(
+        self,
+        source: Path,
+        destination: Path,
+        *,
+        sample_rate_hz: int = ASR_SAMPLE_RATE_HZ,
+        channels: int = ASR_CHANNELS,
+    ) -> None:
+        """Write ``source``'s audio to ``destination`` as a WAV.
+
+        16 kHz mono by default, which is what ASR wants. Separation asks for
+        the model's rate in stereo, and resampling a stem back down for ASR is
+        this same call with a WAV as the source.
+        """
         destination.parent.mkdir(parents=True, exist_ok=True)
-        result = self._runner(demux_command(source, destination, self.tools))
+        result = self._runner(
+            demux_command(source, destination, self.tools, sample_rate_hz, channels)
+        )
         if result.returncode != 0:
             raise FfmpegFailed("ffmpeg", result.returncode, result.stderr)
+
+    def retime(
+        self,
+        source: Path,
+        destination: Path,
+        *,
+        speed: float,
+        sample_rate_hz: int = DUB_SAMPLE_RATE_HZ,
+    ) -> None:
+        """Write ``source`` sped up by ``speed`` to ``destination``.
+
+        Atomic: ffmpeg writes a sibling and it is renamed into place, so a
+        kill mid-write never leaves a truncated file that a resumed stage 8
+        would take for a finished one.
+        """
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        partial = destination.with_name(f".{destination.name}.part")
+        result = self._runner(
+            retime_command(source, partial, self.tools, speed, sample_rate_hz)
+        )
+        if result.returncode != 0:
+            partial.unlink(missing_ok=True)
+            raise FfmpegFailed("ffmpeg", result.returncode, result.stderr)
+        partial.replace(destination)
+
+    def mux(
+        self,
+        source: Path,
+        voice: Path,
+        destination: Path,
+        *,
+        has_video: bool,
+        bed: Path | None = None,
+        bed_level: float = 1.0,
+    ) -> None:
+        """Write the dubbed file: ``source``'s picture, the new audio.
+
+        Atomic, like :meth:`retime`. The partial keeps the destination's
+        extension, because that is how ffmpeg picks the container.
+        """
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        partial = destination.with_name(f".{destination.stem}.part{destination.suffix}")
+        result = self._runner(
+            mux_command(
+                source,
+                voice,
+                partial,
+                self.tools,
+                has_video=has_video,
+                bed=bed,
+                bed_level=bed_level,
+            )
+        )
+        if result.returncode != 0:
+            partial.unlink(missing_ok=True)
+            raise FfmpegFailed("ffmpeg", result.returncode, result.stderr)
+        partial.replace(destination)
