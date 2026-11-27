@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import Engine, Float, case, cast, func, select
+from sqlalchemy import CursorResult, Engine, Float, case, cast, func, select, update
 from sqlalchemy.orm import Session
 
 from voxforge_core.db.base import session_scope
@@ -165,27 +165,49 @@ class JobStore:
 
         FIFO, one at a time. Priorities and concurrency are M11's problem and
         inventing them here would be inventing them without a workload.
+
+        The claim is a compare-and-set. Between reading which job is oldest
+        and taking it, someone else can cancel it: since M7 every edit cancels
+        the queued export it supersedes. A plain read-then-write would then
+        write ``running`` over a cancelled row. The conditional update takes
+        SQLite's write lock and only succeeds if the job is still queued;
+        if it is not, the next one is tried.
         """
+        while True:
+            candidate = self._oldest_queued()
+            if candidate is None:
+                return None
+            with session_scope(self.engine) as session:
+                taken: CursorResult[Any] = session.execute(  # type: ignore[assignment]
+                    update(Job)
+                    .where(Job.id == candidate, Job.state == JobState.QUEUED.value)
+                    .values(worker_pid=worker_pid)
+                    .execution_options(synchronize_session=False)
+                )
+                if taken.rowcount != 1:
+                    continue  # cancelled or claimed since it was read
+                # Read under the write lock just taken, so it is current.
+                row = session.get(Job, candidate, populate_existing=True)
+                if row is None:  # pragma: no cover - the update just matched it
+                    continue
+                row.attempts += 1
+                transition_job(
+                    session,
+                    row,
+                    JobState.RUNNING,
+                    event=JobEventType.STARTED,
+                    payload={"worker_pid": worker_pid, "attempt": row.attempts},
+                )
+                return JobRecord.of(row, stage_rows(session, row.id))
+
+    def _oldest_queued(self) -> str | None:
         with session_scope(self.engine) as session:
-            row = session.scalars(
-                select(Job)
+            return session.scalars(
+                select(Job.id)
                 .where(Job.state == JobState.QUEUED.value)
                 .order_by(Job.created_at)
                 .limit(1)
             ).first()
-            if row is None:
-                return None
-
-            row.worker_pid = worker_pid
-            row.attempts += 1
-            transition_job(
-                session,
-                row,
-                JobState.RUNNING,
-                event=JobEventType.STARTED,
-                payload={"worker_pid": worker_pid, "attempt": row.attempts},
-            )
-            return JobRecord.of(row, stage_rows(session, row.id))
 
     # -- finishing ------------------------------------------------------------
 
