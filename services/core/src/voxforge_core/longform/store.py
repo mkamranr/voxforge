@@ -27,6 +27,7 @@ from voxforge_core.longform.script import parse, render
 __all__ = [
     "BookRecord",
     "book_dir",
+    "clean_cast",
     "create_book",
     "delete_book",
     "get_book",
@@ -159,11 +160,11 @@ def save_script(db: DbEngine, book_id: str, text: str) -> BookRecord:
         return _record(row)
 
 
-def set_cast(db: DbEngine, book_id: str, cast: Mapping[str, str]) -> BookRecord:
-    """Replace the cast: speaker name → voice profile id.
+def clean_cast(db: DbEngine, cast: Mapping[str, str]) -> dict[str, str]:
+    """``cast`` with its names lower-cased.
 
-    Names a script does not use yet are kept, so a cast can be set before the
-    lines are written. Every profile must exist.
+    Raises ``ValueError`` naming what is wrong: a name the script cannot
+    hold, or a voice profile that does not exist.
     """
     cleaned: dict[str, str] = {}
     for name, profile_id in cast.items():
@@ -172,14 +173,25 @@ def set_cast(db: DbEngine, book_id: str, cast: Mapping[str, str]) -> BookRecord:
             raise ValueError(f"'{name}' is not a speaker name (a-z, 0-9, - and _)")
         cleaned[key] = profile_id
     with session_scope(db) as session:
-        row = session.get(BookProject, book_id)
-        if row is None:
-            raise LookupError(f"no book with id {book_id}")
         unknown = sorted(
             {pid for pid in cleaned.values() if session.get(VoiceProfile, pid) is None}
         )
-        if unknown:
-            raise ValueError(f"no voice profile with id {', '.join(unknown)}")
+    if unknown:
+        raise ValueError(f"no voice profile with id {', '.join(unknown)}")
+    return cleaned
+
+
+def set_cast(db: DbEngine, book_id: str, cast: Mapping[str, str]) -> BookRecord:
+    """Replace the cast: speaker name → voice profile id.
+
+    Names a script does not use yet are kept, so a cast can be set before the
+    lines are written. Every profile must exist.
+    """
+    cleaned = clean_cast(db, cast)
+    with session_scope(db) as session:
+        row = session.get(BookProject, book_id)
+        if row is None:
+            raise LookupError(f"no book with id {book_id}")
         row.cast_json = json.dumps(cleaned, sort_keys=True)
         session.flush()
         return _record(row)
