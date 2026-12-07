@@ -1,0 +1,20 @@
+[project]
+name = "voxforge-engine-diarize"
+version = "0.1.0"
+description = "VoxForge Tier-0 speaker diarization engine worker (sherpa-onnx)."
+readme = "README.md"
+license = { text = "AGPL-3.0-or-later" }
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    # Apache-2.0. Ships CPU wheels for all five platforms in the matrix, with
+    # onnxruntime linked in, so this engine needs no separate onnxruntime pin.
+    "sherpa-onnx>=1.12",
+    "numpy>=1.26",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/voxforge_engine_diarize"]
