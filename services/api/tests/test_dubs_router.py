@@ -275,3 +275,65 @@ class TestLinting:
         body = client.get(f"/v1/dubs/{seeded_segment}").json()
         codes = {v["code"] for v in body["segments"][0]["violations"]}
         assert "reading_rate" in codes
+
+
+class TestSpeakers:
+    """M8: what the dub asks for in speakers, and the voices it hands out."""
+
+    def _voice(self, client: TestClient, name: str) -> str:
+        response = client.post(
+            "/v1/voices",
+            json={
+                "name": name,
+                "engine_id": "piper",
+                "engine_voice_id": "de_DE-thorsten-medium",
+                "consent_class": "synthetic",
+            },
+        )
+        assert response.status_code == 201, response.text
+        return str(response.json()["id"])
+
+    def test_detection_is_the_default(self, client: TestClient, tmp_video: str) -> None:
+        dub_id = _create(client, tmp_video)
+        read = client.get(f"/v1/dubs/{dub_id}").json()
+        assert read["speakers_requested"] == "auto"
+        assert read["speakers_found"] is None
+
+    def test_a_count_is_recorded(self, client: TestClient, tmp_video: str) -> None:
+        dub_id = _create(client, tmp_video, speakers=3)
+        assert client.get(f"/v1/dubs/{dub_id}").json()["speakers_requested"] == "3"
+
+    def test_a_silly_count_is_refused_before_anything_is_queued(
+        self, client: TestClient, tmp_video: str
+    ) -> None:
+        for bad in (0, 21, "lots"):
+            response = client.post(
+                "/v1/dubs",
+                json={
+                    "source_path": tmp_video,
+                    "target_language": "de",
+                    "speakers": bad,
+                },
+            )
+            assert response.status_code == 422, bad
+        assert client.get("/v1/dubs").json() == []
+
+    def test_the_first_pool_voice_speaks_the_dub(
+        self, client: TestClient, tmp_video: str
+    ) -> None:
+        first, second = self._voice(client, "A"), self._voice(client, "B")
+        dub_id = _create(client, tmp_video, voice_pool=[first, second])
+        assert client.get(f"/v1/dubs/{dub_id}").json()["voice_profile_id"] == first
+
+    def test_an_unknown_pool_voice_is_404(
+        self, client: TestClient, tmp_video: str
+    ) -> None:
+        response = client.post(
+            "/v1/dubs",
+            json={
+                "source_path": tmp_video,
+                "target_language": "de",
+                "voice_pool": ["nope"],
+            },
+        )
+        assert response.status_code == 404
