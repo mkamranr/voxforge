@@ -17,7 +17,7 @@ from sqlalchemy import Engine as DbEngine
 from voxforge_core.config import Settings
 from voxforge_core.db.base import Base, create_database_engine
 from voxforge_core.db.jobs import Base as JobsBase
-from voxforge_core.jobs.kinds import dub, synthesize, transcribe
+from voxforge_core.jobs.kinds import dub, narrate, synthesize, transcribe
 from voxforge_worker.registry import build_registry
 
 
@@ -73,6 +73,7 @@ def test_a_full_machine_registers_every_kind(settings: Settings, db: DbEngine) -
         dub.KIND,
         dub.REDUB_KIND,
         dub.EXPORT_KIND,
+        narrate.KIND,
     }
 
 
@@ -96,6 +97,8 @@ def test_no_tts_still_allows_transcription(settings: Settings, db: DbEngine) -> 
     registry = build_registry(_services(settings, db, tts=False, asr=True))
     assert synthesize.KIND not in registry.definitions
     assert transcribe.KIND in registry.definitions
+    # Its plan stage reports the missing engine with the fix (ADR-026).
+    assert narrate.KIND in registry.definitions
 
 
 def test_dubbing_needs_no_tts_engine_yet(settings: Settings, db: DbEngine) -> None:

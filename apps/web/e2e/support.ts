@@ -29,8 +29,14 @@ export async function visit(
     ] as const,
   );
 
+  // Set on the page as well as in the config: a reused context can come back
+  // without it, and a heading still fading in fails contrast at random.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+
   await page.goto(`/#${path}`);
   // The shell renders the main landmark on every route, so this is the
-  // earliest point at which the page is meaningfully ready.
-  await page.getByRole("main").waitFor();
+  // earliest point at which the page is meaningfully ready. The dictation
+  // overlay lives outside the shell and has only its banner.
+  const landmark = path === "/dictate" ? page.getByRole("banner") : page.getByRole("main");
+  await landmark.first().waitFor();
 }

@@ -113,9 +113,9 @@ describe("navigation", () => {
 
   it("changes route on click", async () => {
     renderApp("/voices");
-    await userEvent.click(screen.getByRole("link", { name: "Library" }));
+    await userEvent.click(screen.getByRole("link", { name: "Narrate" }));
     await waitFor(() => {
-      expect(screen.getByRole("heading", { name: "Library" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Narrate" })).toBeInTheDocument();
     });
   });
 });

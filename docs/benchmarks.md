@@ -324,6 +324,65 @@ took 8.1 s (RTF 0.045). That run predates the threshold choice and found 6
 speakers for 4; the merge control in the review screen exists for exactly
 this.
 
+## Narration — M9
+
+`uv run python scripts/bench-m9.py`, on **dev-win**. Piper
+`de_DE-thorsten-medium` (piper-tts 1.7.0) as a real engine subprocess, the
+pinned ffmpeg (n8.1.3) for the AAC encode, and the real `narrate` job on the
+worker loop. Edits go through `save_script`, the function the API calls.
+
+The book is synthetic: 600 German paragraphs of two sentences, in 10
+chapters, which Piper speaks as **76.0 minutes** of audio (610 pieces with
+the chapter titles).
+
+| Full render | |
+|---|---|
+| wall time | **511 s** |
+| per hour of finished audio | **6.7 min** |
+| plan | 0.3 s |
+| render (speak 610 pieces) | 319.7 s |
+| assemble (lay out and mark 10 chapters) | 39.8 s |
+| export (AAC 64 kb/s, −18 LUFS, chapters, tags) | 150.3 s |
+| `.m4b` size | 34.2 MB |
+
+At that rate a 10-hour book takes about 67 minutes on this machine. The
+plan's risk 2 estimated 3 hours on dev-intel from Piper's real-time factor
+alone; that machine has not been measured for M9.
+
+**Unchanged, rendered again:** 40.1 s, nothing spoken, no chapter written,
+and the export reused. The script does not break that run down by stage.
+
+**One paragraph edited**, five edits spread through the book, from the save
+to a new `.m4b`:
+
+| | |
+|---|---|
+| median | **122.2 s** |
+| range | 119.5 – 159.8 s (n = 5) |
+| spoken per edit | 1 paragraph, every time |
+| chapters written per edit | 1, every time |
+
+Where the median goes:
+
+| Stage | median |
+|---|---|
+| plan | 0.2 s |
+| render (one piece spoken, 609 found by address) | 3.1 s |
+| assemble (one chapter) | 4.3 s |
+| export | 110.3 s |
+
+The export is nine tenths of an edit: the `.m4b` is one AAC stream, and it
+is encoded again from the start of the book. Speaking and laying out the
+change take under 10 s. Encoding chapters separately and joining them
+without re-encoding would bring an edit near that, and is not done in M9.
+
+An earlier run, before progress over existing pieces stopped committing
+once per piece, took 52 s in render for a one-paragraph edit; about 40 s of
+it was those commits (`ce90dec`). The same run's full render was 16.3 min
+per hour of audio. That change does not touch speaking, so the difference
+is most likely other load on the machine at the time; it was not recorded.
+The figures above replace that run's.
+
 ## Watermark — M2
 
 Measured on **dev-intel**, on real Piper speech. Scheme `voxforge-ss-v1`,

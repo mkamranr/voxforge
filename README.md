@@ -40,6 +40,7 @@ audio never leaves the computer unless you send it somewhere.
 | **Video dubbing** | Transcribe, translate, re-voice and re-mux a video, with subtitles and a provenance record |
 | **Speaker detection** | Finds who speaks when, so each person in a conversation gets their own voice |
 | **Instant re-dubbing** | Change one word in a two-hour dub and hear it again in about a second |
+| **Audiobooks** | Import an EPUB, PDF or Markdown book, give each character a voice, and export a chaptered `.m4b`; edit a paragraph and only that paragraph is spoken again |
 | **Direction notes** | Plain-language notes like *"a bit slower, urgent"* change how a line is delivered |
 | **Text to speech** | Fast, CPU-only synthesis with streaming playback |
 | **Transcription** | Offline speech recognition, with SRT and VTT export |
@@ -125,6 +126,23 @@ scripts/voxforge dubs speakers <dub-id>
 scripts/voxforge dubs merge-speaker <dub-id> speaker-3 --into speaker-1
 ```
 
+**Narrate a book:**
+
+```sh
+scripts/voxforge narrate media/novel.epub --cast narrator=Narrator --wait
+```
+
+The book becomes a script you can read and edit: `# Title` starts a chapter,
+and `@ann: Hello?` gives a paragraph to a character. Give each character a
+voice, then render again. Paragraphs that did not change are not spoken again:
+
+```sh
+scripts/voxforge books show <book-id>
+scripts/voxforge books cast <book-id> ann=Ann
+scripts/voxforge books render <book-id> --wait
+scripts/voxforge batch media/shelf/*.epub --cast narrator=Narrator
+```
+
 **Follow long-running work:**
 
 ```sh
@@ -160,6 +178,8 @@ Press **Ctrl+Shift+D** (**Cmd+Shift+D** on macOS) anywhere to dictate.
   off by default.
 - **Dictation copies to the clipboard** rather than typing into other
   applications.
+- **Scanned PDFs and DRM-protected EPUBs are refused.** There is no OCR, and
+  a PDF's two-column layouts and footnotes may need tidying in the script.
 - **The watermark is not forensic-grade.** It indicates likely VoxForge output
   with a confidence score; its absence proves nothing.
 

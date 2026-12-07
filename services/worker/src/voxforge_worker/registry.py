@@ -16,7 +16,7 @@ import logging
 from functools import partial
 
 from voxforge_core.jobs.definitions import JobRegistry
-from voxforge_core.jobs.kinds import dub, synthesize, transcribe
+from voxforge_core.jobs.kinds import dub, narrate, synthesize, transcribe
 from voxforge_core.media.service import MediaService
 from voxforge_core.runtime import EngineServices
 from voxforge_core.translation.reviewer import reviewer_from_settings
@@ -53,6 +53,19 @@ def build_registry(services: EngineServices) -> JobRegistry:
     # does. A re-dub with no TTS engine fails on its first line to speak.
     registry.register(dub.redub_definition(dubbing))
     registry.register(dub.export_definition(dubbing))
+
+    # Registered even with no TTS engine, like a re-dub: its plan stage says
+    # "start engine-piper", which is the fix, where an unregistered kind
+    # would leave the job queued with no explanation.
+    registry.register(
+        narrate.definition(
+            narrate.NarrateServices(
+                db=services.db,
+                media=dubbing.media,
+                synthesis=services.synthesis,
+            )
+        )
+    )
 
     if services.transcription is not None:
         registry.register(transcribe.definition(services.transcription))

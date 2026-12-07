@@ -45,6 +45,10 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${String(PORT)}`,
     trace: "on-first-retry",
+    // Colours are audited where they settle, not mid-transition: a control
+    // fading between states for 150 ms otherwise fails contrast at random.
+    // The app honours reduced motion, so this ends transitions at once.
+    contextOptions: { reducedMotion: "reduce" },
   },
 
   projects,

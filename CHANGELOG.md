@@ -6,6 +6,68 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### M9 — Long-form narration
+
+A book becomes an audiobook. It is imported to a plain-text script that can be
+read and edited, each character is given a voice, and the render is an `.m4b`
+with chapters, tags, cover, watermark and provenance. Every paragraph is
+content-addressed, so an edit speaks again only what changed
+([ADR-026](docs/decisions/ADR-026-long-form.md)).
+
+#### Added
+
+- **Import** of EPUB 2 and 3 (chapters from the nav or NCX, the cover kept),
+  PDF (running headers, footers and page numbers removed, hyphenation joined,
+  chapters from the outline), Markdown and plain text. A scanned PDF, a
+  DRM-protected EPUB and an oversized archive are refused with the reason.
+  What the importer had to guess is kept as import notes.
+- **The script**: front matter for title and author, `# Title` per chapter,
+  blank lines between paragraphs, `@name:` or `@name(note):` to give a
+  paragraph to a character with a direction note. `parse(render(book))` is
+  the identity, property-tested. A bad script is refused with its line.
+- **The `narrate` job**: plan, render, assemble, export. Paragraphs are
+  spoken one at a time and checkpointed; chapters are laid out with set
+  pauses and padded so the watermark runs unbroken through the book; the
+  `.m4b` is AAC 64 kb/s at −18 LUFS with ffmpeg's chapter and tag metadata.
+  The provenance manifest names every voice and its consent record.
+- **Batches**: many files with one cast and one progress. A file that
+  cannot be imported is recorded with its reason; the rest go ahead.
+- **API**: `/v1/books` (import from a path or upload, script, cast, render,
+  export, provenance, chapter marks, cover, delete) and `/v1/batches`.
+- **CLI**: `voxforge narrate`, `voxforge books list|show|script|edit|cast|render`
+  and `voxforge batch`, with voices named as in `voxforge voices list`.
+- **The Narrate screen**, replacing the Library placeholder: import, import
+  notes, the cast table, the script beside its chapter tree, render progress
+  by stage, and a player with chapter marks. In en, de and ar.
+- `scripts/bench-m9.py`, which measures a full render and one-paragraph
+  edits with the real Piper engine and ffmpeg.
+
+#### Changed
+
+- **e2e**: the dictation overlay is audited again (the helper waited for a
+  landmark it does not have), and axe runs with reduced motion so colours
+  are measured where they settle, not mid-transition.
+
+#### Proven
+
+- **A real `.m4b`**: a three-chapter, two-voice EPUB through the real
+  ffmpeg; ffprobe reads the chapter titles, start times within 10 ms, the
+  tags and the AAC stream, and the watermark survives the encode
+  (integration test).
+- **`kill -9` mid-render** loses one paragraph at most (integration test).
+- **An unchanged book** speaks nothing and reuses its export; **one edited
+  paragraph** speaks one paragraph and writes one chapter.
+
+#### Known limitations
+
+- **No OCR.** A scanned PDF is refused, not recognised.
+- **PDF layout is heuristic.** Two-column pages and footnotes can need
+  tidying in the script; the import notes say where headers were removed.
+- **One player per book.** Chapters can be jumped to; single paragraphs
+  cannot be auditioned on their own yet.
+- **Batches import paths the backend can read.** The app imports one book at
+  a time; batches are in the CLI and API.
+
 ### M8 — Diarization
 
 A dub finds its speakers. Each line is attributed to `speaker-1…N` in order of

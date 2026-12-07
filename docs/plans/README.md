@@ -19,7 +19,7 @@ fact to match what happened.
 | [M6](M6.md) | Dubbing v1: separate, transcribe, translate, synthesize, remix, mux | ✅ |
 | [M7](M7.md) | Incremental re-dub and the directorial layer | ✅ |
 | [M8](M8.md) | Diarization: who speaks each line, a voice per speaker | ✅ |
-| M9 | Long-form: EPUB/PDF import, `.m4b` export | planned |
+| [M9](M9.md) | Long-form: EPUB/PDF/Markdown import, scripts, `.m4b` export, batches | ✅ |
 | M10 | Interop: OpenAI-compatible API, MCP, `.voxproj`, published images | planned |
 | M11 | Extensibility: plugin SDK, Tier-1 engines, remote workers | planned |
 | M12 | Hardening: eval harness, onboarding, signed installers | planned |

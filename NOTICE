@@ -61,6 +61,21 @@ Dependency licenses are recorded in the respective lockfiles (uv.lock,
 pnpm-lock.yaml, Cargo.lock, and services/engines/*/uv.lock). Notable runtime
 components requiring attribution are listed here.
 
+pypdf (M9, ADR-026)
+  Licence: BSD-3-Clause
+  Source:  https://github.com/py-pdf/pypdf
+
+  Reads the text and outline of an imported PDF. Pure Python, in the backend
+  and worker. It does not render pages, and a scanned PDF is refused rather
+  than recognised.
+
+defusedxml (M9, ADR-026)
+  Licence: PSF-2.0 (Python Software Foundation License)
+  Source:  https://github.com/tiran/defusedxml
+
+  Parses the XML inside an imported EPUB, which comes from the user's files
+  and is untrusted: it refuses entity expansion and external references.
+
 faster-whisper, ctranslate2
   Licence: MIT (both)
   Source:  https://github.com/SYSTRAN/faster-whisper

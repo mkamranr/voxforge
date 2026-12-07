@@ -16,6 +16,7 @@ import shutil
 from collections.abc import Callable
 from pathlib import Path
 
+from voxforge_core.media.audiobook import audiobook_command
 from voxforge_core.media.ffmpeg import (
     ASR_CHANNELS,
     ASR_SAMPLE_RATE_HZ,
@@ -144,6 +145,38 @@ class MediaService:
             has_video=has_video,
             bed=bed,
             bed_level=bed_level,
+        )
+        try:
+            result = (
+                self._runner(command)
+                if should_stop is None
+                else self._stoppable(command, should_stop)
+            )
+        except FfmpegStopped:
+            partial.unlink(missing_ok=True)
+            raise
+        if result.returncode != 0:
+            partial.unlink(missing_ok=True)
+            raise FfmpegFailed("ffmpeg", result.returncode, result.stderr)
+        partial.replace(destination)
+
+    def encode_audiobook(
+        self,
+        chapter_list: Path,
+        metadata: Path,
+        destination: Path,
+        *,
+        cover: Path | None = None,
+        should_stop: Callable[[], bool] | None = None,
+    ) -> None:
+        """Write the ``.m4b`` (``media.audiobook``).
+
+        Atomic, and stoppable, like :meth:`mux`.
+        """
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        partial = destination.with_name(f".{destination.stem}.part{destination.suffix}")
+        command = audiobook_command(
+            chapter_list, metadata, partial, self.tools, cover=cover
         )
         try:
             result = (
