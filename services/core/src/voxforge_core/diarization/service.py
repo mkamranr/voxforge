@@ -48,9 +48,13 @@ class Settings:
     """The tuning ADR-025 chose. Part of the stage's address."""
 
     #: The segmentation window's step, as a fraction of its 10 s length.
+    #: sherpa-onnx's default, 0.1, measured RTF 0.27 on dev-win: over the
+    #: budget. 0.25 measured 0.04 (benchmarks.md).
     WINDOW_SHIFT = 0.25
     #: Clustering distance under which two local speakers are one person.
-    THRESHOLD = 0.5
+    #: Tuned on 12 VoxConverse dev recordings, best of 0.3 to 0.9 for both
+    #: CAM++ models; held-out figures are in benchmarks.md.
+    THRESHOLD = 0.7
 
 
 class DiarizationService:
