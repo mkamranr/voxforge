@@ -1,9 +1,35 @@
+<div align="center">
+
+<img src="docs/assets/logo.svg" alt="VoxForge logo" width="120" height="120" />
+
 # VoxForge
 
-**A local-first voice and dubbing studio.** Text to speech, transcription,
-dictation and full video dubbing, running entirely on your own machine.
-No account, no API key, no credits, and your audio never leaves the computer
-unless you send it somewhere.
+**A local-first voice and dubbing studio.**
+
+Text to speech, transcription, dictation and full video dubbing, running
+entirely on your own machine. No account, no API key, no credits, and your
+audio never leaves the computer unless you send it somewhere.
+
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue?style=flat-square)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
+[![React 19](https://img.shields.io/badge/react-19-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
+[![Tauri 2](https://img.shields.io/badge/tauri-2-24C8DB?style=flat-square&logo=tauri&logoColor=white)](https://tauri.app/)
+[![Docker Compose](https://img.shields.io/badge/docker-compose-2496ED?style=flat-square&logo=docker&logoColor=white)](docs/install-docker.md)
+[![CPU only](https://img.shields.io/badge/GPU-not%20required-success?style=flat-square)](docs/benchmarks.md)
+[![Offline](https://img.shields.io/badge/runs-offline-success?style=flat-square)](#privacy-and-safety)
+<br />
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey?style=flat-square)](docs/install-docker.md)
+[![Languages](https://img.shields.io/badge/UI-English%20%7C%20Deutsch%20%7C%20%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A%D8%A9-informational?style=flat-square)](#features)
+[![Accessibility](https://img.shields.io/badge/a11y-axe%20audited-success?style=flat-square)](CONTRIBUTING.md)
+[![Watermarked](https://img.shields.io/badge/output-watermarked-orange?style=flat-square)](#privacy-and-safety)
+
+[Features](#features) ·
+[Performance](#performance) ·
+[Quick start](#quick-start) ·
+[Privacy](#privacy-and-safety) ·
+[Documentation](#documentation)
+
+</div>
 
 ---
 
