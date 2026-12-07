@@ -59,6 +59,8 @@ services:
         condition: service_started
       engine-opusmt:
         condition: service_started
+      engine-diarize:
+        condition: service_started
 
   engine-piper:
     <<: *hardening
@@ -96,6 +98,21 @@ services:
       args:
         ENGINE: opusmt
     image: voxforge/engine-opusmt:${VOXFORGE_VERSION:-dev}
+    volumes:
+      - voxforge-data:/data
+    networks:
+      - engines
+
+  # Diarization (ADR-025). In the default stack, unlike Demucs: the models are
+  # under 40 MB and run on onnxruntime with no torch. Reads /data only.
+  engine-diarize:
+    <<: *hardening
+    build:
+      context: .
+      dockerfile: services/engines/Dockerfile
+      args:
+        ENGINE: diarize
+    image: voxforge/engine-diarize:${VOXFORGE_VERSION:-dev}
     volumes:
       - voxforge-data:/data
     networks:
