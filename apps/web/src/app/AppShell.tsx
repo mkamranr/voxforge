@@ -5,6 +5,7 @@ import { BackendStatus } from "@/components/BackendStatus";
 import { useBackendHealth } from "@/hooks/useBackendHealth";
 import { useShellStartup } from "@/hooks/useShellStartup";
 import { cx } from "@/ui/cx";
+import { Logo } from "@/ui/Logo";
 
 import styles from "./AppShell.module.css";
 import { LocaleSwitcher } from "./LocaleSwitcher";
@@ -30,7 +31,10 @@ export function AppShell(): React.JSX.Element {
       </a>
 
       <header className={styles.header}>
-        <span className={styles.brand}>{t("app.name")}</span>
+        <span className={styles.brand}>
+          <Logo size={28} className={styles.logo} />
+          {t("app.name")}
+        </span>
         <span className={styles.tagline}>{t("app.tagline")}</span>
         <div className={styles.headerControls}>
           <ThemeToggle />

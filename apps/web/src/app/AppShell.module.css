@@ -27,7 +27,7 @@
 
 .header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-5);
   padding-inline: var(--space-6);
   padding-block: var(--space-5);
@@ -36,9 +36,16 @@
 }
 
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
   font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
   color: var(--text-primary);
+}
+
+.logo {
+  flex-shrink: 0;
 }
 
 .tagline {

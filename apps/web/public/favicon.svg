@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="VoxForge">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#16243a"/>
+      <stop offset="1" stop-color="#0e1116"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8cc4ff"/>
+      <stop offset="1" stop-color="#2f8fff"/>
+    </linearGradient>
+    <linearGradient id="spark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd27a"/>
+      <stop offset="1" stop-color="#e89923"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#tile)"/>
+  <rect x="1.5" y="1.5" width="509" height="509" rx="114.5" fill="none" stroke="#ffffff" stroke-opacity="0.08" stroke-width="3"/>
+  <g>
+    <rect x="62" y="150" width="40" height="112" rx="20" fill="url(#wave)"/>
+    <rect x="120" y="150" width="40" height="160" rx="20" fill="url(#wave)"/>
+    <rect x="178" y="150" width="40" height="208" rx="20" fill="url(#wave)"/>
+    <rect x="236" y="150" width="40" height="256" rx="20" fill="url(#spark)"/>
+    <rect x="294" y="150" width="40" height="208" rx="20" fill="url(#wave)"/>
+    <rect x="352" y="150" width="40" height="160" rx="20" fill="url(#wave)"/>
+    <rect x="410" y="150" width="40" height="112" rx="20" fill="url(#wave)"/>
+  </g>
+</svg>
