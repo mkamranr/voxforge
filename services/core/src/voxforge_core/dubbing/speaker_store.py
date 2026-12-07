@@ -14,9 +14,12 @@ Two writes and one read:
 
 from __future__ import annotations
 
+import io
 import json
+import wave
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import Engine as DbEngine
@@ -25,10 +28,12 @@ from voxforge_core.db.base import session_scope
 from voxforge_core.db.dubs import Dub, DubSegment, DubSpeaker
 
 __all__ = [
+    "SAMPLE_MAX_S",
     "SpeakerSummary",
     "assign_voice_pool",
     "pool_of",
     "record_diarization",
+    "speaker_sample",
     "speaker_summaries",
     "summarise_speakers",
 ]
@@ -142,3 +147,53 @@ def speaker_summaries(db: DbEngine, dub_id: str) -> list[SpeakerSummary]:
             raise LookupError(f"no dub with id {dub_id}")
         voices = {row.speaker: row.voice_profile_id for row in dub.speakers}
         return summarise_speakers(dub.segments, voices)
+
+
+#: A sample is for recognising a voice, and a few seconds do that. Capping it
+#: keeps a forty-second monologue from being served whole.
+SAMPLE_MAX_S = 8.0
+
+
+def _analysed_audio(raw: str | None) -> Path | None:
+    """The audio diarization analysed, as recorded on the dub."""
+    if not raw:
+        return None
+    try:
+        recorded = json.loads(raw).get("audio_path")
+    except (ValueError, AttributeError):
+        return None
+    return Path(recorded) if isinstance(recorded, str) and recorded else None
+
+
+def speaker_sample(db: DbEngine, dub_id: str, speaker: str) -> bytes:
+    """A WAV of ``speaker``'s longest line, from the source, at most 8 s.
+
+    From the audio diarization analysed (stage 2's 16 kHz mix, or the vocals
+    stem), so the editor hears the original person rather than their dub.
+    Raises ``LookupError`` when the dub, the speaker or the audio is missing.
+    """
+    found = next(
+        (s for s in speaker_summaries(db, dub_id) if s.speaker == speaker), None
+    )
+    if found is None or found.sample_start_s is None or found.sample_end_s is None:
+        raise LookupError(f"{speaker} has no lines in this dub")
+    with session_scope(db) as session:
+        dub = session.get(Dub, dub_id)
+        audio = _analysed_audio(dub.diarization if dub is not None else None)
+    if audio is None or not audio.is_file():
+        raise LookupError("the source audio for this dub is no longer available")
+
+    with wave.open(str(audio), "rb") as source:
+        rate = source.getframerate()
+        start = max(0, round(found.sample_start_s * rate))
+        length = round(
+            min(found.sample_end_s - found.sample_start_s, SAMPLE_MAX_S) * rate
+        )
+        source.setpos(min(start, source.getnframes()))
+        frames = source.readframes(max(length, 0))
+        params = source.getparams()
+    out = io.BytesIO()
+    with wave.open(out, "wb") as sample:
+        sample.setparams(params)
+        sample.writeframes(frames)
+    return out.getvalue()

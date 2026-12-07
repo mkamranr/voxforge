@@ -98,8 +98,17 @@ def diarize(
     services: DubServices, context: JobContext, previous: Mapping[str, Any]
 ) -> dict[str, Any]:
     """Find the speakers, or record that the dub has one."""
+    dub_id = context.request.get("dub_id")
     if not wants_diarization(context):
         context.log("one speaker: speaker detection skipped")
+        if dub_id:
+            # The audio path is recorded even here: an editor can still split
+            # the lines between speakers by hand, and wants to hear each one.
+            record_diarization(
+                services.db,
+                str(dub_id),
+                {"ran": False, "found": 1, "audio_path": str(_audio(previous))},
+            )
         return {**dict(previous), "speaker_turns": [], "speakers_found": 1}
 
     problem = diarization_problem(services)
@@ -116,12 +125,13 @@ def diarize(
     turns = label_turns(raw)
     found = len({t.speaker for t in turns})
     context.log(f"{found} speaker(s) found in {len(turns)} turn(s)")
-    dub_id = context.request.get("dub_id")
     if dub_id:
         record_diarization(
             services.db,
             str(dub_id),
             {
+                "ran": True,
+                "audio_path": str(_audio(previous)),
                 "found": found,
                 "requested": context.request.get("speakers", "auto"),
                 "model": DIARIZATION_MODEL,

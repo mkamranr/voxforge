@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import io
 import json
+import wave
 from pathlib import Path
 
 import pytest
@@ -12,9 +14,11 @@ from voxforge_core.db import session_scope
 from voxforge_core.db.dubs import Dub, DubSegment, DubSpeaker
 from voxforge_core.db.models import ConsentClass, VoiceProfile
 from voxforge_core.dubbing.speaker_store import (
+    SAMPLE_MAX_S,
     assign_voice_pool,
     pool_of,
     record_diarization,
+    speaker_sample,
     speaker_summaries,
 )
 from voxforge_core.jobs.kinds.dub.projects import DubOrder, start_dub
@@ -202,3 +206,69 @@ def test_the_diarization_record_is_json_on_the_dub(db: DbEngine) -> None:
         dub = session.get(Dub, dub_id)
         assert dub is not None
         assert json.loads(dub.diarization or "") == {"found": 3, "model": "m"}
+
+
+class TestSample:
+    def _audio(self, path: Path, seconds: float) -> Path:
+        # Each second holds its own constant value, so a slice says where it
+        # came from.
+        rate = 16_000
+        frames = b"".join(
+            int(second * 1000).to_bytes(2, "little", signed=True) * rate
+            for second in range(int(seconds))
+        )
+        with wave.open(str(path), "wb") as handle:
+            handle.setnchannels(1)
+            handle.setsampwidth(2)
+            handle.setframerate(rate)
+            handle.writeframes(frames)
+        return path
+
+    def _project(self, db: DbEngine, audio: Path | None, length_s: float) -> str:
+        dub_id = _dub(db)
+        with session_scope(db) as session:
+            dub = session.get(Dub, dub_id)
+            assert dub is not None
+            if audio is not None:
+                dub.diarization = json.dumps({"audio_path": str(audio)})
+            session.add(
+                DubSegment(
+                    dub_id=dub_id,
+                    index=0,
+                    start_seconds=3.0,
+                    end_seconds=3.0 + length_s,
+                    source_text="hello",
+                    content_address="0" * 64,
+                    speaker="speaker-1",
+                )
+            )
+        return dub_id
+
+    def _read(self, body: bytes) -> tuple[int, bytes]:
+        with wave.open(io.BytesIO(body), "rb") as handle:
+            return handle.getnframes(), handle.readframes(1)
+
+    def test_the_longest_line_is_cut_from_the_analysed_audio(
+        self, db: DbEngine, tmp_path: Path
+    ) -> None:
+        dub_id = self._project(db, self._audio(tmp_path / "a.wav", 20), 2.0)
+
+        frames, first = self._read(speaker_sample(db, dub_id, "speaker-1"))
+
+        assert frames == 2 * 16_000
+        assert first == (3000).to_bytes(2, "little", signed=True)
+
+    def test_a_long_line_is_capped(self, db: DbEngine, tmp_path: Path) -> None:
+        dub_id = self._project(db, self._audio(tmp_path / "a.wav", 20), 15.0)
+        frames, _ = self._read(speaker_sample(db, dub_id, "speaker-1"))
+        assert frames == int(SAMPLE_MAX_S * 16_000)
+
+    def test_missing_audio_says_so(self, db: DbEngine, tmp_path: Path) -> None:
+        dub_id = self._project(db, tmp_path / "gone.wav", 2.0)
+        with pytest.raises(LookupError, match="no longer available"):
+            speaker_sample(db, dub_id, "speaker-1")
+
+    def test_an_unknown_speaker_says_so(self, db: DbEngine, tmp_path: Path) -> None:
+        dub_id = self._project(db, self._audio(tmp_path / "a.wav", 20), 2.0)
+        with pytest.raises(LookupError, match="speaker-4"):
+            speaker_sample(db, dub_id, "speaker-4")

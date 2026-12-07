@@ -12,12 +12,13 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from voxforge_api.dependencies import ResourcesDep
 from voxforge_api.schemas.dubs import SpeakerMerge, SpeakerVoice
 from voxforge_core.db.base import session_scope
 from voxforge_core.db.dubs import Dub
+from voxforge_core.dubbing.speaker_store import speaker_sample
 from voxforge_core.jobs.kinds.dub.review import (
     merge_speaker,
     requeue,
@@ -70,6 +71,22 @@ def post_speaker_merge(
         ) from error
     job_id = requeue(resources.db, resources.require_jobs(), dub_id)
     return {"speaker": payload.into, "lines_moved": moved, "redub_job_id": job_id}
+
+
+@router.get(
+    "/{dub_id}/speakers/{speaker}/sample",
+    summary="A few seconds of one speaker, from the source",
+)
+def get_speaker_sample(dub_id: str, speaker: str, resources: ResourcesDep) -> Response:
+    """Their longest line from the original audio, so the editor knows who it is.
+
+    The original, not the dub: the point is to recognise the person.
+    """
+    try:
+        body = speaker_sample(resources.db, dub_id, speaker)
+    except LookupError as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(error)) from error
+    return Response(body, media_type="audio/wav", headers={"Cache-Control": "no-cache"})
 
 
 @router.get("/{dub_id}/preview", summary="The dub's voice track, as it is now")

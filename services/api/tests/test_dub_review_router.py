@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import wave
 from pathlib import Path
 
 import pytest
@@ -262,3 +264,34 @@ class TestSpeakerMerge:
             json={"into": "speaker-1"},
         )
         assert response.status_code == 404
+
+
+class TestSpeakerSample:
+    """M8: hear who a speaker is, from the original audio."""
+
+    def test_serves_the_longest_line_as_wav(
+        self, client: TestClient, dubbed: str, db: DbEngine, tmp_path: Path
+    ) -> None:
+        audio = tmp_path / "audio.wav"
+        with wave.open(str(audio), "wb") as handle:
+            handle.setnchannels(1)
+            handle.setsampwidth(2)
+            handle.setframerate(16_000)
+            handle.writeframes(b"\0\0" * 16_000 * 10)
+        with session_scope(db) as session:
+            row = session.get(Dub, dubbed)
+            assert row is not None
+            row.diarization = json.dumps({"audio_path": str(audio)})
+
+        response = client.get(f"/v1/dubs/{dubbed}/speakers/speaker-1/sample")
+
+        assert response.status_code == 200, response.text
+        assert response.headers["content-type"] == "audio/wav"
+        assert response.content[:4] == b"RIFF"
+
+    def test_without_recorded_audio_it_is_404(
+        self, client: TestClient, dubbed: str
+    ) -> None:
+        response = client.get(f"/v1/dubs/{dubbed}/speakers/speaker-1/sample")
+        assert response.status_code == 404
+        assert "no longer available" in response.json()["detail"]
