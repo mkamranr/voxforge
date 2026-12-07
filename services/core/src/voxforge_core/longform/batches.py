@@ -90,12 +90,15 @@ def submit_batch(
     db: DbEngine,
     jobs: JobStore,
     data_dir: Path,
-    files: Sequence[tuple[str, bytes]],
+    files: Sequence[tuple[str, bytes | ImportRefused]],
     *,
     cast: Mapping[str, str],
     label: str | None = None,
 ) -> str:
-    """Import ``files`` (name, bytes), queue a render of each; return the id.
+    """Import ``files``, queue a render of each; return the batch's id.
+
+    Each file is (name, bytes), or (name, the reason it could not be read)
+    when the caller already knows: a path that is not there.
 
     The cast is checked once, up front: a voice that does not exist is the
     caller's mistake, not one file's, and is raised as ``ValueError``.
@@ -109,6 +112,8 @@ def submit_batch(
     items: list[dict[str, str]] = []
     for name, data in files:
         try:
+            if isinstance(data, ImportRefused):
+                raise data
             imported = import_bytes(data, name)
         except ImportRefused as error:
             items.append({"name": name, "error": str(error)})

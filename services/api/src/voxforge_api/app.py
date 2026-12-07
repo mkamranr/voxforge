@@ -15,6 +15,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from voxforge_api.dependencies import AppResources
 from voxforge_api.middleware import trace_requests
 from voxforge_api.routers import (
+    batches,
+    books,
     cleanup,
     dictation,
     dub_files,
@@ -249,5 +251,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(dubs.router)
     app.include_router(dub_files.router)
     app.include_router(dub_review.router)
+    app.include_router(books.router)
+    app.include_router(batches.router)
 
     return app
