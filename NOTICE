@@ -134,6 +134,19 @@ Engine runtime for translation, in the engine-opusmt image only
   CTranslate2 (MIT), SentencePiece (Apache-2.0), NumPy (BSD-3-Clause),
   PyYAML (MIT).
 
+Speaker diarization, engine-diarize image (M8, ADR-025)
+  sherpa-onnx by the k2-fsa project, https://github.com/k2-fsa/sherpa-onnx,
+  Apache-2.0, with ONNX Runtime (MIT) linked into its wheel.
+  Models, downloaded on request and verified by SHA-256:
+  - pyannote segmentation-3.0, Copyright (c) 2022 CNRS, MIT, as converted to
+    ONNX by sherpa-onnx. Upstream distributes it behind a contact-details form
+    on Hugging Face; VoxForge fetches the MIT-licensed file from the
+    converter's ungated mirror, as the licence permits.
+  - 3D-Speaker CAM++ speaker embedding (speech_campplus_sv_en_voxceleb_16k)
+    from the 3D-Speaker project, https://github.com/modelscope/3D-Speaker,
+    Apache-2.0 per its ModelScope model card, as exported to ONNX by
+    sherpa-onnx.
+
 Demucs separation (MIT), engine-demucs image only, opt-in (M6, ADR-020)
   Demucs 4.0.1 by Meta Platforms, https://github.com/facebookresearch/demucs,
   MIT. The htdemucs checkpoint (955717e8-8726e21a.th) is downloaded on request

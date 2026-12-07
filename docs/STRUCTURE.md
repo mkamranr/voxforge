@@ -44,6 +44,7 @@ services/
     db/               models.py (M2-M3), jobs.py (M4), dubs.py (M6)         M0
     dubbing/          subtitle rules, speech-rate fitting, voice timeline   M6
                       line graph, frame-exact layout, in-place patching     M7
+                      words to speakers, voice pool, speaker samples        M8
     directing/        direction notes: rules and endpoint compilers         M7
     jobs/             queue, state machines, checkpoints, event log          M4
       kinds/            synthesis, transcription, and dub job definitions    M4
@@ -52,6 +53,7 @@ services/
     telemetry/        spans, metrics, JSON logs -- no exporter (ADR-017)     M4
     translation/      the chain, the mt-engine client, the endpoint reviewer M6
     separation/       client for the opt-in separator engine (ADR-020)       M6
+    diarization/      client for the diarizer engine (ADR-025)               M8
     runtime.py        engine discovery, shared by backend and worker         M4
   engines/          one standalone project per engine, each with its own
                     lockfile and virtualenv -- NOT uv workspace members      M2
@@ -59,6 +61,7 @@ services/
     whisper/          Tier-0 ASR (MIT, ctranslate2, onnxruntime 1.19)        M3
     opusmt/           Tier-0 MT (MIT, ctranslate2, sentencepiece)            M6
     demucs/           Tier-0 separation (MIT, torch 2.11 CPU), opt-in        M6
+    diarize/          Tier-0 diarization (Apache-2.0, sherpa-onnx), default  M8
     gateway/          stdlib-only: one engine process per connection         M5
     Dockerfile        every engine image, parametrised by ENGINE             M5
   worker/           the job worker: claims, runs, checkpoints, resumes      M4
