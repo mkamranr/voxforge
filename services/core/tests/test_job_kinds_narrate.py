@@ -19,7 +19,7 @@ from sqlalchemy import Engine as DbEngine
 from voxforge_core.config import Settings
 from voxforge_core.db import session_scope
 from voxforge_core.db.models import VoiceProfile
-from voxforge_core.jobs.definitions import JobRegistry
+from voxforge_core.jobs.definitions import JobContext, JobRegistry
 from voxforge_core.jobs.kinds import narrate
 from voxforge_core.jobs.state import JobState
 from voxforge_core.jobs.store import JobStore
@@ -213,6 +213,25 @@ class TestRenderingAgain:
         assert counting.spoken == []
         assert (result["spoken"], result["written"], result["reused"]) == (0, 0, True)
         assert len(rig.media.encoded) == 1
+
+    def test_checking_pieces_that_exist_does_not_commit_each_one(
+        self, rig: Rig, book_id: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        rig.render(book_id)
+        recorded: list[int] = []
+        original = JobContext.progress
+
+        def counting_progress(
+            context: JobContext, items_done: int, message: str | None = None
+        ) -> None:
+            if context.position == 1:  # render
+                recorded.append(items_done)
+            original(context, items_done, message)
+
+        monkeypatch.setattr(JobContext, "progress", counting_progress)
+        rig.render(book_id)
+        # Six pieces exist; a commit for each cost 40 s on an hour-long book.
+        assert recorded == [6]
 
     def test_one_edit_speaks_one_paragraph_and_writes_one_chapter(
         self, rig: Rig, book_id: str, counting: Counting

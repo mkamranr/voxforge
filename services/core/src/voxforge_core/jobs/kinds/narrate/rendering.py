@@ -14,6 +14,7 @@ written again.
 
 from __future__ import annotations
 
+import time
 import wave
 from collections.abc import Mapping
 from pathlib import Path
@@ -36,6 +37,11 @@ from voxforge_core.longform.assembly import (
 )
 
 __all__ = ["assemble", "assemble_address", "render", "render_address"]
+
+#: How often progress over pieces that already exist is recorded. Recording
+#: is a committed write, about 50 ms on Windows; once per piece made an
+#: unchanged hour-long book take 40 s to check.
+_SKIP_REPORT_S = 0.5
 
 
 def _shape(path: Path) -> tuple[int, int]:
@@ -62,6 +68,7 @@ def render(
 
     pieces: list[list[Any]] = []
     spoken_now = 0
+    reported = time.monotonic()
     for position, unit in enumerate(units):
         context.check_cancelled()
         plan = voices.plan_for(str(unit["speaker"]))
@@ -82,7 +89,14 @@ def render(
             path = resampled
             frames, _rate = _shape(path)
         pieces.append([str(path), frames, spoken.address, bool(unit["title"])])
-        context.progress(position + 1)
+        # A spoken piece is always recorded: that is the checkpoint a resume
+        # is measured against. Pieces that were already there are found again
+        # by address on resume, so their progress is only for the progress bar.
+        now = time.monotonic()
+        last = position + 1 == len(units)
+        if not existed or last or now - reported >= _SKIP_REPORT_S:
+            context.progress(position + 1)
+            reported = now
 
     context.log(
         f"spoke {spoken_now} piece(s); {len(units) - spoken_now} already existed"
