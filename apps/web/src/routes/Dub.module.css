@@ -201,3 +201,15 @@
   justify-content: space-between;
   gap: var(--space-3);
 }
+
+.speakerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Played from the Hear buttons; it has no controls of its own to show. */
+.samplePlayer {
+  display: none;
+}

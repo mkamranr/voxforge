@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import {
   dubsApi,
   outputUrl,
+  speakerSampleUrl,
   subtitlesUrl,
   type Dub as DubProject,
   type DubSegment,
@@ -19,6 +20,7 @@ import styles from "./Dub.module.css";
 import { PreviewPlayer, type PreviewHandle } from "./dub/PreviewPlayer";
 import { SegmentRow } from "./dub/SegmentRow";
 import { SpeakersPanel } from "./dub/SpeakersPanel";
+import { speakerNotice } from "./dub/speakerNotice";
 
 /** How often a project is re-read while a re-dub is applying an edit. */
 const POLL_MS = 1000;
@@ -127,6 +129,21 @@ export function Dub(): React.JSX.Element {
     [selected],
   );
 
+  const onMerge = useCallback(
+    async (speaker: string, into: string): Promise<void> => {
+      if (selected === null) return;
+      const result = await dubsApi.mergeSpeaker(selected.id, speaker, into);
+      if (!result.ok) return;
+      const moved = selected.segments.filter((s) => s.speaker === speaker);
+      const refreshed = await dubsApi.get(selected.id);
+      if (refreshed.ok) setSelected(refreshed.value);
+      if (result.value.redub_job_id) {
+        setPending((current) => new Set([...current, ...moved.map((s) => s.index)]));
+      }
+    },
+    [selected],
+  );
+
   const onPlay = useCallback((segment: DubSegment): void => {
     player.current?.playRange(segment.start_seconds, segment.end_seconds + 1);
   }, []);
@@ -215,11 +232,14 @@ export function Dub(): React.JSX.Element {
           >
             <div className={styles.review}>
               {/*
-                Stated before the render, not after. ADR-020 accepted both of
-                these limitations on exactly that condition.
+                Stated before anyone listens. ADR-020 accepted separation off
+                by default on that condition, and ADR-025 asks the editor to
+                check the speakers it found.
               */}
               <div className={styles.notices}>
-                <Badge tone="warning">{t("dub.singleSpeakerNotice")}</Badge>
+                <Badge tone={speakerNotice(selected).tone}>
+                  {t(speakerNotice(selected).key, { count: selected.speakers_found ?? 0 })}
+                </Badge>
                 {selected.separate ? null : (
                   <Badge tone="warning">{t("dub.separationOff")}</Badge>
                 )}
@@ -237,6 +257,8 @@ export function Dub(): React.JSX.Element {
                   speakers={selected.speakers ?? []}
                   voices={voices}
                   onChange={(speaker, voice) => void onSpeakerVoice(speaker, voice)}
+                  onMerge={(speaker, into) => void onMerge(speaker, into)}
+                  sampleUrl={(speaker) => speakerSampleUrl(selected.id, speaker)}
                 />
               ) : null}
 
