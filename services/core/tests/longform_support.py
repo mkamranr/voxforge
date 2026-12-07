@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import io
+import struct
 import zipfile
+import zlib
 from collections.abc import Sequence
 
 __all__ = ["make_epub", "make_pdf"]
@@ -15,11 +17,29 @@ _CONTAINER = """<?xml version="1.0"?>
   </rootfiles>
 </container>"""
 
-#: The smallest valid PNG: one transparent pixel.
-PNG = bytes.fromhex(
-    "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
-    "1f15c4890000000d49444154789c6300010000050001a5f645400000000049454e44ae426082"
-)
+
+def _png(width: int = 8, height: int = 8) -> bytes:
+    """A real, solid-colour RGB PNG, chunk lengths and CRCs computed."""
+
+    def chunk(kind: bytes, body: bytes) -> bytes:
+        crc = zlib.crc32(kind + body) & 0xFFFFFFFF
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", crc)
+
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    pixel = bytes((0x20, 0x60, 0xC0))
+    rows = b"".join(bytes(1) + pixel * width for _ in range(height))
+    return (
+        bytes((0x89,))
+        + b"PNG"
+        + bytes((13, 10, 26, 10))
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(rows))
+        + chunk(b"IEND", b"")
+    )
+
+
+#: A small cover image that ffmpeg, not only lenient readers, accepts.
+PNG = _png()
 
 
 def make_epub(

@@ -26,6 +26,7 @@ from numpy.typing import NDArray
 from voxforge_core.audio.wav import AudioBuffer
 
 __all__ = [
+    "CHIP_PERIOD_HOPS",
     "DEFAULT_THRESHOLD",
     "HOP_SAMPLES",
     "SCHEME",
@@ -65,6 +66,11 @@ _BAND_HIGH_HZ = 6000.0
 #: widest gap between the worst marked score and the worst unmarked one. See
 #: _chips for why a period exists at all.
 _CHIP_PERIOD = 16
+#: The same period, public: audio cut into pieces whose lengths are multiples
+#: of ``CHIP_PERIOD_HOPS * HOP_SAMPLES`` keeps the chip sequence unbroken when
+#: the pieces are joined, each marked from its own frame 0 (the book's
+#: chapters, ADR-026).
+CHIP_PERIOD_HOPS = _CHIP_PERIOD
 
 #: Width of the moving average that estimates the spectral envelope. Chosen by
 #: measurement: at 5 bins the smoother absorbs a third of the watermark itself
