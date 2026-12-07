@@ -36,6 +36,7 @@ what disproved it both survive.
 | [023](ADR-023-incremental-redub.md) | Incremental re-dub: a stored graph per line, the voice track patched in place | M7 | Accepted. Five seconds means edit to playable; the export follows in the background |
 | [024](ADR-024-direction-notes.md) | Direction notes are compiled once, offline by rules or by the ADR-014 endpoint | M7 | Accepted. `instruct` is stored until M11 |
 | [025](ADR-025-diarization.md) | Diarization on sherpa-onnx: pyannote segmentation, CAM++ embedding, threshold 0.7 | M8 | Accepted. Accuracy outside English is unmeasured |
+| [026](ADR-026-long-form.md) | Long-form: a book is its script, the `@name(note):` dialect, `.m4b` at -18 LUFS, batches | M9 | Accepted. No OCR; EPUB imports best |
 
 ## Writing one
 
