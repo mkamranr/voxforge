@@ -7,8 +7,12 @@ import struct
 import zipfile
 import zlib
 from collections.abc import Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
 
-__all__ = ["make_epub", "make_pdf"]
+from voxforge_core.media.probe import MediaProbe, VideoStream
+
+__all__ = ["PNG", "StubMedia", "make_epub", "make_pdf"]
 
 _CONTAINER = """<?xml version="1.0"?>
 <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
@@ -186,3 +190,41 @@ def make_pdf(
     buffer = io.BytesIO()
     writer.write(buffer)
     return buffer.getvalue()
+
+
+@dataclass
+class StubMedia:
+    """Records each .m4b it is asked for and writes a placeholder."""
+
+    encoded: list[dict[str, object]] = field(default_factory=list)
+    retimed: list[Path] = field(default_factory=list)
+    #: Whether the written file is found to carry its cover.
+    cover_kept: bool = True
+
+    def probe(self, source: Path) -> MediaProbe:
+        video = (VideoStream(1, "png", 8, 8, None),) if self.cover_kept else ()
+        return MediaProbe(duration_s=1.0, audio=(), video=video)
+
+    def retime(
+        self, source: Path, destination: Path, *, speed: float, sample_rate_hz: int
+    ) -> None:  # pragma: no cover - the fake engine speaks at the book's rate
+        self.retimed.append(source)
+
+    def encode_audiobook(
+        self,
+        chapter_list: Path,
+        metadata: Path,
+        destination: Path,
+        *,
+        cover: Path | None = None,
+        should_stop: object = None,
+    ) -> None:
+        self.encoded.append(
+            {
+                "list": chapter_list.read_text("utf-8"),
+                "metadata": metadata.read_text("utf-8"),
+                "cover": cover,
+            }
+        )
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(b"m4b")

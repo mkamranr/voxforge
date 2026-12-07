@@ -8,12 +8,12 @@ from __future__ import annotations
 
 import json
 import wave
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
 from dub_support import Counting, run
-from longform_support import PNG
+from longform_support import PNG, StubMedia
 from sqlalchemy import Engine as DbEngine
 
 from voxforge_core.config import Settings
@@ -26,7 +26,6 @@ from voxforge_core.jobs.store import JobStore
 from voxforge_core.longform.importers import Imported
 from voxforge_core.longform.script import parse
 from voxforge_core.longform.store import create_book, get_book, save_script, set_cast
-from voxforge_core.media.probe import MediaProbe, VideoStream
 from voxforge_core.synthesis import SynthesisService
 
 SCRIPT = """---
@@ -46,42 +45,6 @@ It was dark.
 
 Nobody answered.
 """
-
-
-@dataclass
-class StubMedia:
-    encoded: list[dict[str, object]] = field(default_factory=list)
-    retimed: list[Path] = field(default_factory=list)
-    #: Whether the written file is found to carry its cover.
-    cover_kept: bool = True
-
-    def probe(self, source: Path) -> MediaProbe:
-        video = (VideoStream(1, "png", 8, 8, None),) if self.cover_kept else ()
-        return MediaProbe(duration_s=1.0, audio=(), video=video)
-
-    def retime(
-        self, source: Path, destination: Path, *, speed: float, sample_rate_hz: int
-    ) -> None:  # pragma: no cover - the fake engine speaks at the book's rate
-        self.retimed.append(source)
-
-    def encode_audiobook(
-        self,
-        chapter_list: Path,
-        metadata: Path,
-        destination: Path,
-        *,
-        cover: Path | None = None,
-        should_stop: object = None,
-    ) -> None:
-        self.encoded.append(
-            {
-                "list": chapter_list.read_text("utf-8"),
-                "metadata": metadata.read_text("utf-8"),
-                "cover": cover,
-            }
-        )
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_bytes(b"m4b")
 
 
 @pytest.fixture
