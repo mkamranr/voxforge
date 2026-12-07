@@ -90,6 +90,7 @@ class TestTheHappyPath:
             "demux",
             "separate",
             "transcribe",
+            "diarize",
             "segment",
             "translate",
             "synthesize",

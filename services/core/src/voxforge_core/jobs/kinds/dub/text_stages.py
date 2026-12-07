@@ -1,4 +1,4 @@
-"""Stages 4 to 6: transcribe, segment, translate.
+"""Stages 4, 6 and 7: transcribe, segment, translate (5, diarize, is its own module).
 
 Everything between the extracted audio and the text that will be spoken. The
 segments are persisted after stage 5 and again after stage 6, so a dub that
@@ -13,7 +13,9 @@ from typing import Any
 
 from voxforge_core.asr.transcription import TranscriptionRequest
 from voxforge_core.dubbing.graph import translation_address
-from voxforge_core.dubbing.segmentation import segment_words
+from voxforge_core.dubbing.segmentation import segment_words_by_speaker
+from voxforge_core.dubbing.speaker_store import assign_voice_pool
+from voxforge_core.dubbing.speakers import assign_speakers
 from voxforge_core.dubbing.store import line_overrides, save_segments
 from voxforge_core.dubbing.subtitles import TimedText, lint, wrap_lines
 from voxforge_core.dubbing.transcript import words_from_segments
@@ -28,6 +30,7 @@ from voxforge_core.jobs.kinds.dub.common import (
     source_language,
 )
 from voxforge_core.jobs.kinds.dub.lines import translator_identity
+from voxforge_core.jobs.kinds.dub.speaker_stage import turns_of
 from voxforge_core.translation.chain import translate_segment
 
 __all__ = [
@@ -88,7 +91,11 @@ def segment(
     compliant in its source language and not in its target.
     """
     words = words_from_segments(previous.get("asr_segments", []))
-    timed = segment_words(words, RULES)
+    turns = turns_of(previous)
+    if turns:
+        # A segment never spans a change of speaker: one voice speaks it.
+        words = assign_speakers(words, turns)
+    timed = segment_words_by_speaker(words, RULES)
 
     if not timed:
         # Unlike M3, silence is a failure rather than a result. An empty
@@ -97,7 +104,7 @@ def segment(
         raise ValueError("no speech was found in this file, so there is nothing to dub")
 
     rows: list[dict[str, Any]] = []
-    for index, piece in enumerate(timed):
+    for index, (piece, speaker) in enumerate(timed):
         lines = wrap_lines(piece.text, RULES)
         displayed = TimedText("\n".join(lines), piece.start_s, piece.end_s)
         rows.append(
@@ -108,7 +115,7 @@ def segment(
                 "text": piece.text,
                 "source_text": piece.text,
                 "lines": lines,
-                "speaker": SOLE_SPEAKER,
+                "speaker": speaker or SOLE_SPEAKER,
                 "violations": [
                     {"code": str(v.code), "detail": v.detail}
                     for v in lint(displayed, RULES)
@@ -117,7 +124,15 @@ def segment(
         )
 
     _save(services, context, rows, previous.get("source_language"))
-    context.log(f"{len(rows)} subtitle segment(s)")
+    dub_id = context.request.get("dub_id")
+    if dub_id:
+        # Labels are in order of first appearance, so this order is too.
+        found = list(dict.fromkeys(row["speaker"] for row in rows))
+        assign_voice_pool(services.db, str(dub_id), found)
+    context.log(
+        f"{len(rows)} subtitle segment(s), "
+        f"{len({row['speaker'] for row in rows})} speaker(s)"
+    )
     # The raw ASR payload has served its purpose and is large. Carrying it into
     # the job result would store a second copy of every transcript.
     carried = {k: v for k, v in previous.items() if k != "asr_segments"}
@@ -238,7 +253,11 @@ def transcribe_address(
 def segment_address(
     _services: DubServices, _context: JobContext, previous: Mapping[str, Any]
 ) -> str:
-    """Stage 5's address: the transcript text and its language."""
+    """Stage 6's address: the transcript text, its language, and the turns.
+
+    The turns are in it because they change where segments break: the same
+    transcript with different speakers is a different segmentation.
+    """
     segments = previous.get("asr_segments", [])
     return stage_address(
         job_kind=KIND,
@@ -246,6 +265,7 @@ def segment_address(
         inputs={
             "text": " ".join(str(s.get("text", "")) for s in segments),
             "language": previous.get("source_language"),
+            "turns": previous.get("speaker_turns", []),
         },
     )
 

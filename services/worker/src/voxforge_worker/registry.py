@@ -46,6 +46,7 @@ def build_registry(services: EngineServices) -> JobRegistry:
         # Read per dub: the endpoint is a setting the user changes.
         reviewer_source=partial(reviewer_from_settings, services.settings.data_dir),
         separator=services.separation,
+        diarizer=services.diarization,
         synthesis=services.synthesis,
     )
     # Re-dubs and exports never transcribe, so they run wherever the worker

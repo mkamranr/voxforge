@@ -54,14 +54,16 @@ class Recording:
         return len({s for _, _, s in self.reference})
 
 
-def load_recordings(parquet: Path, limit: int, scratch: Path) -> list[Recording]:
-    """Decode the first ``limit`` recordings to 16 kHz mono WAV files."""
+def load_recordings(
+    parquet: Path, limit: int, scratch: Path, skip: int = 0
+) -> list[Recording]:
+    """Decode ``limit`` recordings after the first ``skip`` to 16 kHz mono WAV."""
     import pyarrow.parquet as pq
     import soundfile as sf
 
     table = pq.read_table(parquet)
     out: list[Recording] = []
-    for row in table.slice(0, limit).to_pylist():
+    for row in table.slice(skip, limit).to_pylist():
         audio, rate = sf.read(io.BytesIO(row["audio"]["bytes"]), dtype="float32")
         if audio.ndim > 1:
             audio = audio.mean(axis=1)
@@ -210,6 +212,9 @@ def main() -> int:
     parser.add_argument("--models", type=Path, required=True)
     parser.add_argument("--files", type=int, default=12)
     parser.add_argument(
+        "--skip", type=int, default=0, help="held-out runs skip the tuning files"
+    )
+    parser.add_argument(
         "--embedding",
         action="append",
         default=[],
@@ -235,7 +240,7 @@ def main() -> int:
     thresholds = args.threshold or [0.5]
     results: list[Result] = []
     with tempfile.TemporaryDirectory() as scratch:
-        recordings = load_recordings(args.data, args.files, Path(scratch))
+        recordings = load_recordings(args.data, args.files, Path(scratch), args.skip)
         hours = sum(r.seconds for r in recordings) / 3600
         counts = sorted(r.speakers for r in recordings)
         print(

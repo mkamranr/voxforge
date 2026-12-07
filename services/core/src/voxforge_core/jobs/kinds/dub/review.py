@@ -23,6 +23,7 @@ from voxforge_core.jobs.store import JobStore
 
 __all__ = [
     "edit_line",
+    "merge_speaker",
     "redub_pending",
     "requeue",
     "set_speaker_voice",
@@ -98,6 +99,43 @@ def set_speaker_voice(
             )
         else:
             row.voice_profile_id = voice_profile_id
+
+
+def merge_speaker(db: DbEngine, dub_id: str, speaker: str, into: str) -> int:
+    """Relabel every line of ``speaker`` as ``into``; return how many moved.
+
+    Over-splitting is diarization's commonest error (ADR-025), and this is its
+    fix: one transaction rather than a relabel per line. The merged speaker's
+    voice row goes with them. Only lines whose voice actually changes are
+    re-dubbed, because the re-dub diffs each line's speech address (ADR-023).
+
+    Raises ``LookupError`` for a missing dub or a speaker with no lines, and
+    ``ValueError`` for a merge into themselves.
+    """
+    if speaker == into:
+        raise ValueError("a speaker cannot be merged into themselves")
+    with session_scope(db) as session:
+        if session.get(Dub, dub_id) is None:
+            raise LookupError("no such dub")
+        lines = {
+            label: list(
+                session.scalars(
+                    select(DubSegment).where(
+                        DubSegment.dub_id == dub_id, DubSegment.speaker == label
+                    )
+                )
+            )
+            for label in (speaker, into)
+        }
+        for label, found in lines.items():
+            if not found:
+                raise LookupError(f"{label} has no lines in this dub")
+        for segment in lines[speaker]:
+            segment.speaker = into
+        row = session.get(DubSpeaker, (dub_id, speaker))
+        if row is not None:
+            session.delete(row)
+        return len(lines[speaker])
 
 
 def requeue(db: DbEngine, jobs: JobStore, dub_id: str) -> str | None:

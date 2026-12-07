@@ -99,7 +99,12 @@ def _queue(store: JobStore, tmp_path: Path) -> tuple[str, str]:
     dub_id, job_id = start_dub(
         store.engine,
         store,
-        DubOrder(source=source, target_language="en", voice_profile_id=profile_id),
+        DubOrder(
+            source=source,
+            target_language="en",
+            voice_profile_id=profile_id,
+            speakers=1,
+        ),
     )
     return dub_id, job_id
 
