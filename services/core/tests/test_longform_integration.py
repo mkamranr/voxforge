@@ -140,9 +140,7 @@ class TestRealExport:
         assert job is not None and job.state is JobState.SUCCEEDED, job and job.error
         assert job.result is not None
         export = Path(str(job.result["export_path"]))
-        manifest = json.loads(
-            Path(str(job.result["manifest_path"])).read_text("utf-8")
-        )
+        manifest = json.loads(Path(str(job.result["manifest_path"])).read_text("utf-8"))
 
         probed = subprocess.run(  # noqa: S603
             [
