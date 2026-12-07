@@ -12,7 +12,7 @@ from voxforge_cli.__main__ import main
 from voxforge_cli.exit_codes import ExitCode
 from voxforge_core.config import Settings
 from voxforge_core.db.base import Base, create_database_engine, session_scope
-from voxforge_core.db.dubs import Dub
+from voxforge_core.db.dubs import Dub, DubSegment
 from voxforge_core.db.jobs import Base as JobsBase
 from voxforge_core.jobs.store import JobStore
 
@@ -99,3 +99,60 @@ def test_a_project_with_no_track_cannot_be_redubbed(
 
 def test_an_unknown_project_is_not_found(db: Engine) -> None:
     assert main(["--json", "dubs", "show", "nope"]) == ExitCode.NOT_FOUND
+
+
+def _lines(db: Engine, dub_id: str, speakers: list[str]) -> None:
+    with session_scope(db) as session:
+        for index, speaker in enumerate(speakers):
+            session.add(
+                DubSegment(
+                    dub_id=dub_id,
+                    index=index,
+                    start_seconds=2.0 * index,
+                    end_seconds=2.0 * index + 1.5,
+                    source_text=f"line {index}",
+                    content_address=f"{index:064d}",
+                    speaker=speaker,
+                )
+            )
+
+
+def test_speakers_lists_each_with_their_speech_time(
+    db: Engine, capsys: pytest.CaptureFixture[str]
+) -> None:
+    dub_id = _project(db, track=True)
+    _lines(db, dub_id, ["speaker-1", "speaker-2", "speaker-1"])
+
+    assert main(["--json", "dubs", "speakers", dub_id]) == ExitCode.OK
+
+    rows = _json(capsys)["speakers"]
+    assert isinstance(rows, list)
+    assert [(r["speaker"], r["lines"], r["speech_s"]) for r in rows] == [
+        ("speaker-1", 2, 3.0),
+        ("speaker-2", 1, 1.5),
+    ]
+
+
+def test_merge_speaker_moves_their_lines(
+    db: Engine, capsys: pytest.CaptureFixture[str]
+) -> None:
+    dub_id = _project(db, track=True)
+    _lines(db, dub_id, ["speaker-1", "speaker-2", "speaker-2"])
+
+    code = main(
+        ["--json", "dubs", "merge-speaker", dub_id, "speaker-2", "--into", "speaker-1"]
+    )
+
+    assert code == ExitCode.OK
+    assert _json(capsys)["lines_moved"] == 2
+    with session_scope(db) as session:
+        assert {s.speaker for s in session.query(DubSegment)} == {"speaker-1"}
+
+
+def test_merge_speaker_into_a_stranger_is_not_found(db: Engine) -> None:
+    dub_id = _project(db, track=True)
+    _lines(db, dub_id, ["speaker-1"])
+
+    code = main(["dubs", "merge-speaker", dub_id, "speaker-1", "--into", "speaker-5"])
+
+    assert code == ExitCode.NOT_FOUND
