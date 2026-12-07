@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from voxforge_core.audio.segmentation import ends_with_abbreviation
 from voxforge_core.dubbing.subtitles import SubtitleRules, TimedText
 
-__all__ = ["Word", "segment_words"]
+__all__ = ["Word", "segment_words", "segment_words_by_speaker"]
 
 #: Terminators that end a sentence, subject to the abbreviation check.
 _SENTENCE_END = (".", "!", "?", "…")
@@ -48,6 +48,9 @@ class Word:
     text: str
     start_s: float
     end_s: float
+    #: Who said it, once diarization has run (M8). ``None`` before that, and
+    #: then segmentation ignores speakers entirely.
+    speaker: str | None = None
 
 
 def _bare(text: str) -> str:
@@ -83,10 +86,18 @@ def _fits(group: Sequence[Word], max_chars: int, max_duration_s: float) -> bool:
 
 
 def _sentences(words: Sequence[Word]) -> list[list[Word]]:
-    """Split at every sentence end, before any budget is considered."""
+    """Split at every sentence end and every change of speaker.
+
+    Both before any budget is considered. A speaker change is a harder break
+    than a sentence end: one subtitle event never holds two people's words,
+    because it is spoken by one voice.
+    """
     groups: list[list[Word]] = []
     current: list[Word] = []
     for word in words:
+        if current and word.speaker != current[-1].speaker:
+            groups.append(current)
+            current = []
         current.append(word)
         if _ends_sentence(word.text):
             groups.append(current)
@@ -120,31 +131,34 @@ def segment_words(words: Sequence[Word], rules: SubtitleRules) -> list[TimedText
     Timings come from the words themselves, so segments never overlap and
     never claim time the speaker was not talking.
     """
+    return [text for text, _ in segment_words_by_speaker(words, rules)]
+
+
+def segment_words_by_speaker(
+    words: Sequence[Word], rules: SubtitleRules
+) -> list[tuple[TimedText, str | None]]:
+    """:func:`segment_words`, with the speaker of each segment beside it.
+
+    Every word of a segment has that speaker, since :func:`_sentences` breaks
+    at each change before any budget is applied.
+    """
     max_chars = rules.max_chars_per_line * rules.max_lines
-    segments: list[TimedText] = []
+    segments: list[tuple[TimedText, str | None]] = []
+
+    def emit(group: Sequence[Word]) -> None:
+        text = TimedText(
+            text=_text_of(group), start_s=group[0].start_s, end_s=group[-1].end_s
+        )
+        segments.append((text, group[0].speaker))
 
     for sentence in _sentences(words):
         remaining: Sequence[Word] = sentence
         while remaining:
             if _fits(remaining, max_chars, rules.max_duration_s):
-                segments.append(
-                    TimedText(
-                        text=_text_of(remaining),
-                        start_s=remaining[0].start_s,
-                        end_s=remaining[-1].end_s,
-                    )
-                )
+                emit(remaining)
                 break
-
             cut = _cut(remaining, max_chars, rules.max_duration_s)
-            head = remaining[: cut + 1]
-            segments.append(
-                TimedText(
-                    text=_text_of(head),
-                    start_s=head[0].start_s,
-                    end_s=head[-1].end_s,
-                )
-            )
+            emit(remaining[: cut + 1])
             remaining = remaining[cut + 1 :]
 
     return segments

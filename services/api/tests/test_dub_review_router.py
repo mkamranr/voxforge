@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import json
+import wave
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine as DbEngine
+from sqlalchemy import select
 
 from voxforge_core.config import Settings
 from voxforge_core.consent import ConsentClass
 from voxforge_core.db.base import create_database_engine, session_scope
-from voxforge_core.db.dubs import Dub
+from voxforge_core.db.dubs import Dub, DubSegment
 from voxforge_core.db.models import VoiceProfile
 
 
@@ -113,7 +116,14 @@ class TestSpeakers:
         client.patch(f"/v1/dubs/{dubbed}/segments/0", json={"speaker": "narrator"})
         speakers = client.get(f"/v1/dubs/{dubbed}").json()["speakers"]
         assert speakers == [
-            {"speaker": "narrator", "voice_profile_id": None, "line_count": 1}
+            {
+                "speaker": "narrator",
+                "voice_profile_id": None,
+                "line_count": 1,
+                "speech_seconds": 2.5,
+                "sample_start_seconds": 0.0,
+                "sample_end_seconds": 2.5,
+            }
         ]
 
     def test_a_speaker_gets_a_voice_and_a_redub(
@@ -188,3 +198,100 @@ def test_a_stale_download_says_so(
     assert response.status_code == 200
     assert response.headers["x-export-stale"] == "true"
     assert client.get(f"/v1/dubs/{dubbed}").json()["export_stale"] is True
+
+
+class TestSpeakerMerge:
+    """M8: one person found as two, fixed in one request."""
+
+    @pytest.fixture
+    def two_speakers(self, dubbed: str, db: DbEngine) -> str:
+        with session_scope(db) as session:
+            first = session.scalar(
+                select(DubSegment).where(DubSegment.dub_id == dubbed)
+            )
+            assert first is not None
+            session.add(
+                DubSegment(
+                    dub_id=dubbed,
+                    index=1,
+                    start_seconds=first.end_seconds,
+                    end_seconds=first.end_seconds + 4.0,
+                    source_text="And then a second voice.",
+                    content_address="1" * 64,
+                    speaker="speaker-2",
+                )
+            )
+        return dubbed
+
+    def test_speakers_come_with_speech_time_and_a_sample(
+        self, client: TestClient, two_speakers: str
+    ) -> None:
+        speakers = client.get(f"/v1/dubs/{two_speakers}").json()["speakers"]
+        assert [s["speaker"] for s in speakers] == ["speaker-1", "speaker-2"]
+        second = speakers[1]
+        assert second["speech_seconds"] == pytest.approx(4.0)
+        assert second["sample_end_seconds"] - second["sample_start_seconds"] == (
+            pytest.approx(4.0)
+        )
+
+    def test_a_merge_relabels_and_queues_a_redub(
+        self, client: TestClient, two_speakers: str
+    ) -> None:
+        response = client.post(
+            f"/v1/dubs/{two_speakers}/speakers/speaker-2/merge",
+            json={"into": "speaker-1"},
+        )
+        assert response.status_code == 202, response.text
+        assert response.json()["lines_moved"] == 1
+        assert response.json()["redub_job_id"] is not None
+        speakers = client.get(f"/v1/dubs/{two_speakers}").json()["speakers"]
+        assert [(s["speaker"], s["line_count"]) for s in speakers] == [("speaker-1", 2)]
+
+    def test_merging_into_themselves_is_422(
+        self, client: TestClient, two_speakers: str
+    ) -> None:
+        response = client.post(
+            f"/v1/dubs/{two_speakers}/speakers/speaker-2/merge",
+            json={"into": "speaker-2"},
+        )
+        assert response.status_code == 422
+
+    def test_merging_a_speaker_with_no_lines_is_404(
+        self, client: TestClient, two_speakers: str
+    ) -> None:
+        response = client.post(
+            f"/v1/dubs/{two_speakers}/speakers/speaker-7/merge",
+            json={"into": "speaker-1"},
+        )
+        assert response.status_code == 404
+
+
+class TestSpeakerSample:
+    """M8: hear who a speaker is, from the original audio."""
+
+    def test_serves_the_longest_line_as_wav(
+        self, client: TestClient, dubbed: str, db: DbEngine, tmp_path: Path
+    ) -> None:
+        audio = tmp_path / "audio.wav"
+        with wave.open(str(audio), "wb") as handle:
+            handle.setnchannels(1)
+            handle.setsampwidth(2)
+            handle.setframerate(16_000)
+            handle.writeframes(b"\0\0" * 16_000 * 10)
+        with session_scope(db) as session:
+            row = session.get(Dub, dubbed)
+            assert row is not None
+            row.diarization = json.dumps({"audio_path": str(audio)})
+
+        response = client.get(f"/v1/dubs/{dubbed}/speakers/speaker-1/sample")
+
+        assert response.status_code == 200, response.text
+        assert response.headers["content-type"] == "audio/wav"
+        assert response.content[:4] == b"RIFF"
+
+    def test_without_recorded_audio_it_is_404(
+        self, client: TestClient, dubbed: str
+    ) -> None:
+        response = client.get(f"/v1/dubs/{dubbed}/speakers/speaker-1/sample")
+        assert response.status_code == 404
+        assert "no longer available" in response.json()["detail"]

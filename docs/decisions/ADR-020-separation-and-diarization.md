@@ -226,3 +226,23 @@ The choice of sherpa-onnx over pyannote's gated weights stands. Until M8,
 ingest still labels every line `speaker-1`, and the dub setup screen still
 says before the render that every speaker gets one voice unless they are
 relabelled.
+
+## Amendment (M8) — diarization shipped
+
+- **Date:** 2026-12-07
+- **Status:** Accepted, closes "The cost that was accepted" above
+
+[ADR-025](ADR-025-diarization.md) records the engine, the models and the
+measurements. In short: sherpa-onnx, non-gated as this ADR required, at 2.9%
+DER on the tuning set. A dub detects its speakers by default and labels lines
+`speaker-1…N` by first appearance.
+
+The cost accepted above, "every speaker in the source becomes one voice in
+the dub", is no longer the default. It remains available as a choice: a dub
+asked to be one speaker skips detection and gives exactly M7's output. The
+setup warning this ADR required is replaced by what was found, and the review
+screen asks the editor to listen to each speaker and merge any that are the
+same person.
+
+Separation stays opt-in. When it is on, diarization runs on the vocals stem,
+where music cannot be mistaken for a speaker.

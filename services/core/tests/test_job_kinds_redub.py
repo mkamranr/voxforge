@@ -23,6 +23,7 @@ from voxforge_core.jobs.kinds.dub.queueing import (
     enqueue_export,
     enqueue_redub,
 )
+from voxforge_core.jobs.kinds.dub.review import merge_speaker
 from voxforge_core.jobs.records import StageSpec
 from voxforge_core.jobs.state import JobState
 from voxforge_core.media.ffmpeg import DUB_SAMPLE_RATE_HZ
@@ -249,3 +250,53 @@ def test_a_project_with_no_track_is_rebuilt_in_full(
 
     assert result["full"] is True
     _fresh_build_matches(project, tmp_path)
+
+
+def test_merging_speakers_respeaks_only_the_lines_whose_voice_changes(
+    project: Project, db: DbEngine, tmp_path: Path
+) -> None:
+    # The fixture has two lines. Line 1 becomes a speaker-3 with a voice of
+    # their own; merging them into speaker-1 gives it the dub's voice back.
+    project.edit(1, speaker="speaker-3")
+    with session_scope(db) as session:
+        original = session.get(VoiceProfile, project.dub().voice_profile_id)
+        assert original is not None
+        other = VoiceProfile(
+            name="Third",
+            engine_id=original.engine_id,
+            engine_voice_id=original.engine_voice_id,
+            consent_class=original.consent_class,
+            consent_reference=original.consent_reference,
+            settings_json=json.dumps({"length_scale": 1.3}),
+        )
+        session.add(other)
+        session.flush()
+        session.add(
+            DubSpeaker(
+                dub_id=project.dub_id, speaker="speaker-3", voice_profile_id=other.id
+            )
+        )
+    _redub(project)
+    spoken_before = len(project.synthesis.spoken)
+
+    moved = merge_speaker(db, project.dub_id, "speaker-3", "speaker-1")
+    result = _redub(project)
+
+    assert moved == 1
+    assert result["refitted"] == [1]
+    # Back in the dub's voice, the line's speech address is the one the first
+    # dub built, so its audio is reused rather than spoken again (ADR-023).
+    assert len(project.synthesis.spoken) == spoken_before
+    assert [s.speaker for s in project.segments()] == ["speaker-1", "speaker-1"]
+    with session_scope(db) as session:
+        assert session.get(DubSpeaker, (project.dub_id, "speaker-3")) is None
+    _fresh_build_matches(project, tmp_path)
+
+
+def test_a_merge_into_themselves_or_a_stranger_is_refused(
+    project: Project, db: DbEngine
+) -> None:
+    with pytest.raises(ValueError):
+        merge_speaker(db, project.dub_id, "speaker-1", "speaker-1")
+    with pytest.raises(LookupError, match="speaker-9"):
+        merge_speaker(db, project.dub_id, "speaker-1", "speaker-9")

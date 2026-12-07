@@ -15,6 +15,7 @@ refusal worth making before a job is queued at all.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Literal
 
@@ -36,6 +37,7 @@ from voxforge_api.schemas.dubs import (
 from voxforge_core.db.base import session_scope
 from voxforge_core.db.dubs import Dub, DubSegment
 from voxforge_core.dubbing.export import to_dual_srt, to_srt, to_vtt
+from voxforge_core.dubbing.speaker_store import summarise_speakers
 from voxforge_core.dubbing.subtitles import (
     SubtitleRules,
     TimedText,
@@ -94,18 +96,30 @@ def _segment_read(segment: DubSegment) -> SegmentRead:
 
 
 def _speakers(project: Dub) -> list[SpeakerRead]:
+    """In order of first appearance, then any with a voice and no lines."""
     voices = {row.speaker: row.voice_profile_id for row in project.speakers}
-    counts: dict[str, int] = {}
-    for segment in project.segments:
-        counts[segment.speaker] = counts.get(segment.speaker, 0) + 1
     return [
         SpeakerRead(
-            speaker=name,
-            voice_profile_id=voices.get(name),
-            line_count=counts.get(name, 0),
+            speaker=found.speaker,
+            voice_profile_id=found.voice_profile_id,
+            line_count=found.lines,
+            speech_seconds=found.speech_s,
+            sample_start_seconds=found.sample_start_s,
+            sample_end_seconds=found.sample_end_s,
         )
-        for name in sorted(set(counts) | set(voices))
+        for found in summarise_speakers(project.segments, voices)
     ]
+
+
+def _speakers_found(project: Dub) -> int | None:
+    """What diarization recorded, or None if it never ran or the record is junk."""
+    if not project.diarization:
+        return None
+    try:
+        found = json.loads(project.diarization).get("found")
+    except (ValueError, AttributeError):
+        return None
+    return found if isinstance(found, int) else None
 
 
 def _summary(project: Dub, segment_count: int) -> DubSummary:
@@ -123,6 +137,8 @@ def _summary(project: Dub, segment_count: int) -> DubSummary:
         segment_count=segment_count,
         track_version=project.track_version,
         export_stale=project.export_stale,
+        speakers_requested=project.speakers_requested,
+        speakers_found=_speakers_found(project),
     )
 
 
@@ -143,6 +159,8 @@ def create_dub(payload: DubCreate, resources: ResourcesDep) -> DubCreated:
         voice_profile_id=payload.voice_profile_id,
         watermark=payload.watermark,
         watermark_disabled_reason=payload.watermark_disabled_reason,
+        speakers=payload.speakers,
+        voice_pool=tuple(payload.voice_pool),
     )
     try:
         dub_id, job_id = start_dub(resources.db, resources.require_jobs(), order)

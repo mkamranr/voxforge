@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -14,6 +15,7 @@ __all__ = [
     "DubSummary",
     "SegmentEdit",
     "SegmentRead",
+    "SpeakerMerge",
     "SpeakerRead",
     "SpeakerVoice",
     "ViolationRead",
@@ -39,6 +41,21 @@ class DubCreate(BaseModel):
     #: reason is given. Stage 1 refuses false without one.
     watermark: bool = True
     watermark_disabled_reason: str | None = None
+    #: "auto" to detect the speakers (ADR-025), or how many there are. 1
+    #: skips detection and every line is ``speaker-1``.
+    speakers: Literal["auto"] | int = Field(default="auto")
+    #: Voices handed to the speakers found, in order of first appearance,
+    #: round-robin. The first is the dub's voice if ``voice_profile_id`` is
+    #: unset.
+    voice_pool: list[str] = Field(default_factory=list, max_length=20)
+
+    @field_validator("speakers")
+    @classmethod
+    def _a_sensible_count(cls, value: Literal["auto"] | int) -> Literal["auto"] | int:
+        """Refuse a count the diarizer would refuse, before a job is queued."""
+        if value != "auto" and not 1 <= value <= 20:
+            raise ValueError("speakers must be 'auto' or between 1 and 20")
+        return value
 
     @model_validator(mode="after")
     def _no_silent_unmarking(self) -> DubCreate:
@@ -106,6 +123,18 @@ class SpeakerRead(BaseModel):
     #: The voice this speaker was given, or None for the dub's own voice.
     voice_profile_id: str | None
     line_count: int
+    #: Total length of their lines in the source (M8).
+    speech_seconds: float = 0.0
+    #: Their longest line, as a range of the source: play the source video
+    #: there to hear who this is. None for a speaker with no lines.
+    sample_start_seconds: float | None = None
+    sample_end_seconds: float | None = None
+
+
+class SpeakerMerge(BaseModel):
+    """Relabel every line of one speaker as another (ADR-025)."""
+
+    into: str = Field(min_length=1, max_length=64)
 
 
 class SpeakerVoice(BaseModel):
@@ -172,6 +201,10 @@ class DubSummary(BaseModel):
     #: True from a re-dub until the export after it finishes: the download
     #: does not yet have the latest edits.
     export_stale: bool = False
+    #: What the dub asked for: "auto" or a count (M8).
+    speakers_requested: str = "1"
+    #: How many speakers diarization found. None when it did not run.
+    speakers_found: int | None = None
 
 
 class DubRead(DubSummary):

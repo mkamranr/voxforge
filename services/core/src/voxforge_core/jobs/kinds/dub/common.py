@@ -10,6 +10,7 @@ from typing import Any
 from sqlalchemy import Engine as DbEngine
 
 from voxforge_core.asr.transcription import TranscriptionService
+from voxforge_core.diarization.service import DiarizationService
 from voxforge_core.dubbing.subtitles import SubtitleRules
 from voxforge_core.jobs.checkpoints import stage_address
 from voxforge_core.jobs.definitions import JobContext
@@ -32,8 +33,8 @@ __all__ = [
 
 KIND = "dub"
 
-#: Every segment is attributed to one speaker until M7 adds diarization.
-#: ADR-020 requires the field to exist from M6 so M7 migrates no projects.
+#: The speaker of every line when the dub is one speaker, or when diarization
+#: found nobody (ADR-020 put the field in place from M6; M8 fills it).
 SOLE_SPEAKER = "speaker-1"
 
 #: The subtitle rules this pipeline enforces. Per-project rules are M7.
@@ -66,6 +67,9 @@ class DubServices:
     #: None when no separator engine is available here. Only consulted for a
     #: dub that asks to separate, and then refused at stage 1 if missing.
     separator: SeparationService | None = None
+    #: None when no diarizer engine is available here. Consulted for every dub
+    #: that does not say it has one speaker, and refused at stage 1 if missing.
+    diarizer: DiarizationService | None = None
     #: None when no TTS engine is available here. Only consulted for a dub
     #: that names a voice, and then refused at stage 1 if missing.
     synthesis: SynthesisService | None = None

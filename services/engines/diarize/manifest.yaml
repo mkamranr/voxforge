@@ -1,0 +1,42 @@
+# Capability manifest. Spec §5.
+id: diarize
+kind: diarizer
+
+# Who-spoke-when does not depend on the language being spoken. The embedding
+# model's training language still affects accuracy, which the M8 spike
+# measures rather than assumes (docs/benchmarks.md).
+languages: [model-dependent]
+
+supports:
+  cloning: false
+  instruct: false
+  streaming: false
+  word_timestamps: false
+
+devices: [cpu]
+
+# sherpa-onnx publishes CPU wheels for every platform in the matrix, with
+# onnxruntime linked in.
+platforms:
+  - darwin-x86_64
+  - darwin-arm64
+  - linux-x86_64
+  - linux-aarch64
+  - windows-x86_64
+
+memory:
+  # Provisional until the spike's peak measurement replaces it.
+  ram_gb_min: 1
+  vram_gb_min: 0
+
+# The engine's code and runtime. Model licences are in NOTICE (ADR-025).
+license: Apache-2.0
+# No account and no token: the point of ADR-020.
+gated: false
+
+interpreter: services/engines/diarize/.venv/bin/python
+worker_module: voxforge_engine_diarize
+
+# In the default stack, with no compose profile (M8 plan): the models are
+# under 40 MB and there is no torch.
+endpoint: engine-diarize:7700

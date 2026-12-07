@@ -279,6 +279,43 @@ CATALOG: tuple[ModelSpec, ...] = (
             ),
         ),
     ),
+    # --- Diarization ----------------------------------------------------
+    #
+    # Two files that only work as a pair (ADR-025), so one catalog entry.
+    # Segmentation: pyannote/segmentation-3.0 as converted to ONNX by
+    # sherpa-onnx, MIT (CNRS), from its author's ungated Hugging Face mirror;
+    # the hash matches the copy in sherpa-onnx's GitHub release archive.
+    # Embedding: 3D-Speaker CAM++ trained on VoxCeleb, Apache-2.0 per its
+    # ModelScope card, from sherpa-onnx's release. The M8 spike chose it.
+    ModelSpec(
+        engine_id="diarize",
+        key="pyannote-seg3-campplus",
+        display_name="Speaker detection (pyannote segmentation + CAM++)",
+        languages=("multilingual",),
+        license="MIT AND Apache-2.0",
+        sample_rate=16000,
+        files=(
+            ModelFile(
+                filename="segmentation.onnx",
+                url=(
+                    "https://huggingface.co/csukuangfj/"
+                    "sherpa-onnx-pyannote-segmentation-3-0/resolve/main/model.onnx"
+                ),
+                sha256="220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079",
+                size_bytes=5992913,
+            ),
+            ModelFile(
+                filename="embedding.onnx",
+                url=(
+                    "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
+                    "speaker-recongition-models/"
+                    "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"
+                ),
+                sha256="98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5",
+                size_bytes=29596979,
+            ),
+        ),
+    ),
     # --- MT -------------------------------------------------------------
     #
     # One model per direction (ADR-019). What is downloaded is Helsinki-NLP's

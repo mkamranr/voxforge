@@ -6,6 +6,72 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### M8 — Diarization
+
+A dub finds its speakers. Each line is attributed to `speaker-1…N` in order of
+first appearance, no subtitle event holds two people's words, and the review
+screen plays each speaker from the original so the editor can check, merge
+and voice them ([ADR-025](docs/decisions/ADR-025-diarization.md)).
+
+#### Added
+
+- **The `diarize` engine**: sherpa-onnx with pyannote's segmentation-3.0 and
+  3D-Speaker CAM++ embeddings, CPU only, no account, in the default compose
+  stack (`engine-diarize`). Install the model pair with
+  `voxforge models install diarize pyannote-seg3-campplus`.
+- **The `diarize` stage**, between transcribe and segment, checkpointed like
+  every other stage. It reads the vocals stem when separation is on. A
+  missing engine or model is refused at stage 1 with the fix.
+- **Speakers at creation**: `speakers` is `"auto"` (the default), a count from
+  1 to 20, or 1 to skip detection and get M7's output. `voice_pool` hands
+  voices to the speakers found, round-robin by first appearance. In the CLI:
+  `voxforge dub --speakers auto|N`, with `--voice` repeatable.
+- **Review**: each speaker shows their lines and speech time, a Hear button
+  plays their longest line from the original audio
+  (`GET /v1/dubs/{id}/speakers/{speaker}/sample`, at most 8 s), and "Same
+  person as…" merges one speaker into another
+  (`POST /v1/dubs/{id}/speakers/{speaker}/merge`). In the CLI:
+  `voxforge dubs speakers` and `voxforge dubs merge-speaker`. All of it in
+  en, de and ar.
+- `scripts/spike-m8-diarize.py`, which scores DER and RTF on VoxConverse and
+  chose the models and the threshold.
+
+#### Changed
+
+- **Subtitle segments break at every change of speaker**, before any length
+  rule is applied.
+- The setup warning that every speaker gets one voice is replaced by what was
+  found, and a request to listen.
+- Speakers in the dub API are listed in order of first appearance, not by
+  name, so `speaker-10` no longer sorts before `speaker-2`.
+- A merge that returns a line to the dub's own voice reuses the audio the
+  first dub made for it, because its speech address is the same (ADR-023).
+
+#### Proven
+
+- **Accuracy, held out:** 6.0% DER with automatic counting, 5.1% when told
+  the count, on 32 VoxConverse recordings (3.41 h) not used for tuning.
+- **Speed:** RTF 0.042 on the desktop i7-6700K, about 25 s per 10 minutes of
+  audio, inside the 30 s budget.
+- **End to end:** a 179 s interview installed its models and diarized in
+  under 12 s through the real dub pipeline.
+- **`kill -9` inside `diarize`** resumes at the stage without transcribing
+  again (integration test).
+- **"One speaker"** skips detection and gives M7's output.
+
+#### Known limitations
+
+- **Accuracy outside English is unmeasured.** VoxConverse is mostly English
+  broadcast speech.
+- **Overlapping speech gets one voice**: the word goes to whichever speaker
+  covers more of it.
+- **Speakers are set at creation in the CLI and API only.** The app has no
+  dub creation screen yet; its review screen covers listening, merging and
+  voicing.
+- **Host-mode engines do not start on Windows**: manifests name
+  `.venv/bin/python`, and a Windows venv keeps it in `.venv\Scripts`. This
+  affects every engine and predates M8; the container runtime is unaffected.
+
 ### M7 — Incremental re-dub and the directorial layer
 
 An edit is heard in seconds, not after a re-render. Each line's translation,

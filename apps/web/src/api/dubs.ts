@@ -57,6 +57,11 @@ export interface DubSpeaker {
   /** Null: this speaker uses the dub's own voice. */
   readonly voice_profile_id: string | null;
   readonly line_count: number;
+  /** Total length of their lines in the source (M8). */
+  readonly speech_seconds?: number;
+  /** Their longest line, where the sample comes from. Null with no lines. */
+  readonly sample_start_seconds?: number | null;
+  readonly sample_end_seconds?: number | null;
 }
 
 /** Only the fields sent are changed. */
@@ -83,6 +88,10 @@ export interface DubSummary {
   readonly track_version?: number;
   /** The download does not have the latest edits yet. */
   readonly export_stale?: boolean;
+  /** "auto" or a count, as the dub was asked for (M8). */
+  readonly speakers_requested?: string;
+  /** What diarization found. Null when it has not run. */
+  readonly speakers_found?: number | null;
 }
 
 export interface Dub extends DubSummary {
@@ -104,6 +113,11 @@ export interface CreateDubRequest {
   readonly source_language?: string | null;
   readonly separate?: boolean;
   readonly bed_level?: number;
+  readonly voice_profile_id?: string | null;
+  /** "auto" to detect the speakers, or how many there are (M8). */
+  readonly speakers?: "auto" | number;
+  /** Voices handed to the speakers found, in order of first appearance. */
+  readonly voice_pool?: readonly string[];
 }
 
 export type SubtitleFormat = "srt" | "vtt";
@@ -138,7 +152,26 @@ export const dubsApi = {
       method: "PUT",
     });
   },
+
+  /** Relabel every line of ``speaker`` as ``into`` (ADR-025). */
+  mergeSpeaker(
+    id: string,
+    speaker: string,
+    into: string,
+  ): Promise<ApiResult<{ speaker: string; lines_moved: number; redub_job_id: string | null }>> {
+    return call(
+      `/v1/dubs/${encodeURIComponent(id)}/speakers/${encodeURIComponent(speaker)}/merge`,
+      { ...jsonBody({ into }), method: "POST" },
+    );
+  },
 };
+
+/** A few seconds of one speaker from the original audio, to tell who they are. */
+export async function speakerSampleUrl(id: string, speaker: string): Promise<string> {
+  return await apiUrl(
+    `/v1/dubs/${encodeURIComponent(id)}/speakers/${encodeURIComponent(speaker)}/sample`,
+  );
+}
 
 /**
  * The voice track as the last re-dub left it, for the review player.

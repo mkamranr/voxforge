@@ -102,6 +102,18 @@ class Dub(Base):
         Boolean, nullable=False, default=False, server_default=sa_false()
     )
 
+    #: What the dub asked for (M8): ``auto`` or a count. Projects from before
+    #: M8 read as ``1``, which is what they were.
+    speakers_requested: Mapped[str] = mapped_column(
+        String(8), nullable=False, default="auto", server_default="1"
+    )
+    #: What diarization ran with and found, as JSON (ADR-025). Null when it
+    #: did not run.
+    diarization: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: The voices chosen at setup, as a JSON list of profile ids, handed to
+    #: speakers in order of first appearance. Null means the dub's one voice.
+    voice_pool: Mapped[str | None] = mapped_column(Text, nullable=True)
+
     created_at: Mapped[datetime] = mapped_column(
         UtcDateTime(timezone=True), nullable=False, default=_utcnow
     )

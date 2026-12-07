@@ -170,9 +170,11 @@ class StubTranscription:
 def submit(
     store: JobStore, registry: JobRegistry, source: Path, **extra: object
 ) -> str:
+    # One speaker unless a test says otherwise: these tests are about other
+    # stages, and test_job_kinds_dub_diarize.py covers the diarizer.
     return store.create(
         dub.KIND,
-        {"source_path": str(source), "target_language": "de", **extra},
+        {"source_path": str(source), "target_language": "de", "speakers": 1, **extra},
         registry.specs(dub.KIND),
     )
 

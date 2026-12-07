@@ -23,6 +23,7 @@ from voxforge_core.jobs.kinds.dub import (
     mux_stage,
     patch_stage,
     redub_stages,
+    speaker_stage,
     text_stages,
     voice_stages,
 )
@@ -53,6 +54,7 @@ STAGE_NAMES = (
     "demux",
     "separate",
     "transcribe",
+    "diarize",
     "segment",
     "translate",
     "synthesize",
@@ -95,6 +97,7 @@ def definition(services: DubServices) -> JobDefinition:
             stage("demux", media_stages.demux, media_stages.demux_address),
             stage("separate", audio_stages.separate, audio_stages.separate_address),
             stage("transcribe", text_stages.transcribe, text_stages.transcribe_address),
+            stage("diarize", speaker_stage.diarize, speaker_stage.diarize_address),
             stage("segment", text_stages.segment, text_stages.segment_address),
             stage("translate", text_stages.translate, text_stages.translate_address),
             # No addresses: each line is checkpointed by its own content-named

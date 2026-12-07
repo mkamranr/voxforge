@@ -60,20 +60,30 @@ def _voice_id(context: Context, name: str) -> str | None:
         return profile.id if profile is not None else None
 
 
+def _count(raw: str) -> int | str:
+    """A count as a number, or as given so ``start_dub`` refuses it by name."""
+    try:
+        return int(raw)
+    except ValueError:
+        return raw
+
+
 def cmd_dub(context: Context, args: argparse.Namespace) -> int:
     """Queue a dub, and optionally wait for it."""
     reporter = context.reporter
 
-    voice_id: str | None = None
-    if args.voice:
-        voice_id = _voice_id(context, args.voice)
-        if voice_id is None:
+    voices: list[str] = []
+    for name in args.voice:
+        found = _voice_id(context, name)
+        if found is None:
             reporter.failure(
-                f"no voice profile named {args.voice!r}. List them with "
+                f"no voice profile named {name!r}. List them with "
                 "`voxforge voices list`.",
                 code="not_found",
             )
             return int(ExitCode.NOT_FOUND)
+        voices.append(found)
+    voice_id = voices[0] if voices else None
 
     order = DubOrder(
         source=Path(args.path),
@@ -84,6 +94,8 @@ def cmd_dub(context: Context, args: argparse.Namespace) -> int:
         voice_profile_id=voice_id,
         watermark=not args.no_watermark,
         watermark_disabled_reason=args.watermark_reason,
+        speakers=args.speakers if args.speakers == "auto" else _count(args.speakers),
+        voice_pool=tuple(voices) if len(voices) > 1 else (),
     )
     db = context.database()
     store = JobStore(db)  # type: ignore[arg-type]

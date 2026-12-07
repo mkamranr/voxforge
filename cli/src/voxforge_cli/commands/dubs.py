@@ -17,8 +17,9 @@ from voxforge_cli.commands.dub import wait_for
 from voxforge_cli.exit_codes import ExitCode
 from voxforge_core.db.base import session_scope
 from voxforge_core.db.dubs import Dub
+from voxforge_core.dubbing.speaker_store import speaker_summaries
 from voxforge_core.jobs.kinds.dub.queueing import enqueue_redub
-from voxforge_core.jobs.kinds.dub.review import redub_pending
+from voxforge_core.jobs.kinds.dub.review import merge_speaker, redub_pending, requeue
 from voxforge_core.jobs.state import JobState
 from voxforge_core.jobs.store import JobStore
 
@@ -79,6 +80,43 @@ def cmd_dubs(context: Context, args: argparse.Namespace) -> int:
             f"{found['source']} -> {found['target_language']}: {state}, "
             f"track version {found['track_version']}",
             found,
+        )
+        return int(ExitCode.OK)
+
+    if args.dubs_action == "speakers":
+        summaries = speaker_summaries(db, args.dub_id)  # type: ignore[arg-type]
+        rows = [
+            {
+                "speaker": s.speaker,
+                "lines": s.lines,
+                "speech_s": s.speech_s,
+                "sample": [s.sample_start_s, s.sample_end_s],
+                "voice_profile_id": s.voice_profile_id,
+            }
+            for s in summaries
+        ]
+        text = [
+            f"{r['speaker']}  {r['lines']} line(s), {r['speech_s']:.1f} s"
+            + (f", voice {r['voice_profile_id']}" if r["voice_profile_id"] else "")
+            for r in rows
+        ]
+        reporter.success("\n".join(text) or "No lines yet.", {"speakers": rows})
+        return int(ExitCode.OK)
+
+    if args.dubs_action == "merge-speaker":
+        try:
+            moved = merge_speaker(db, args.dub_id, args.speaker, args.into)  # type: ignore[arg-type]
+        except LookupError as error:
+            reporter.failure(str(error), code="not_found")
+            return int(ExitCode.NOT_FOUND)
+        except ValueError as error:
+            reporter.failure(str(error), code="policy")
+            return int(ExitCode.POLICY)
+        job_id = requeue(db, store, args.dub_id)  # type: ignore[arg-type]
+        reporter.success(
+            f"Merged {args.speaker} into {args.into}: {moved} line(s) moved"
+            + (f"; re-dub queued (job {job_id[:12]})." if job_id else "."),
+            {"lines_moved": moved, "redub_job_id": job_id},
         )
         return int(ExitCode.OK)
 

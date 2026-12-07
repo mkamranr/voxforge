@@ -170,7 +170,7 @@ def test_a_real_clip_runs_through_ingest_and_demux(
 
     job_id = store.create(
         dub.KIND,
-        {"source_path": str(clip), "target_language": "de"},
+        {"source_path": str(clip), "target_language": "de", "speakers": 1},
         registry.specs(dub.KIND),
     )
     WorkerLoop(store, registry, settings.data_dir).run_once()
@@ -236,7 +236,7 @@ def test_a_clip_with_no_audio_is_refused_in_ingest(
 
     job_id = store.create(
         dub.KIND,
-        {"source_path": str(silent), "target_language": "de"},
+        {"source_path": str(silent), "target_language": "de", "speakers": 1},
         registry.specs(dub.KIND),
     )
     WorkerLoop(store, registry, settings.data_dir).run_once()

@@ -125,7 +125,23 @@ def build_parser() -> argparse.ArgumentParser:
         dest="source_language",
         help="source language; detected when omitted",
     )
-    dub.add_argument("--voice", help="voice profile name; omit for subtitles only")
+    dub.add_argument(
+        "--voice",
+        action="append",
+        default=[],
+        help=(
+            "voice profile name; omit for subtitles only. Repeat to give the "
+            "speakers found different voices, in order of first appearance"
+        ),
+    )
+    dub.add_argument(
+        "--speakers",
+        default="auto",
+        help=(
+            "'auto' to detect who speaks (the default), or how many there "
+            "are; 1 skips detection"
+        ),
+    )
     dub.add_argument(
         "--separate",
         action="store_true",
@@ -162,6 +178,17 @@ def build_parser() -> argparse.ArgumentParser:
     dubs_redub.add_argument(
         "--wait", action="store_true", help="follow the re-dub until it finishes"
     )
+    dubs_speakers = dubs_sub.add_parser(
+        "speakers", help="who speaks in a project, for how long, and in which voice"
+    )
+    dubs_speakers.add_argument("dub_id")
+    dubs_merge = dubs_sub.add_parser(
+        "merge-speaker",
+        help="relabel every line of one speaker as another, and re-dub",
+    )
+    dubs_merge.add_argument("dub_id")
+    dubs_merge.add_argument("speaker", help="the speaker to merge away")
+    dubs_merge.add_argument("--into", required=True, help="the speaker to keep")
 
     jobs = commands.add_parser("jobs", help="inspect the job queue")
     jobs_sub = jobs.add_subparsers(dest="jobs_action", required=True)

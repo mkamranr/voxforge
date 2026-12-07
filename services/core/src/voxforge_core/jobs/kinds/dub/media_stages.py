@@ -27,6 +27,10 @@ from voxforge_core.jobs.kinds.dub.common import (
     source_path,
 )
 from voxforge_core.jobs.kinds.dub.mux_stage import watermark_problem
+from voxforge_core.jobs.kinds.dub.speaker_stage import (
+    diarization_problem,
+    wants_diarization,
+)
 from voxforge_core.jobs.kinds.dub.voice_stages import voice_problem, wants_voice
 from voxforge_core.media.probe import UnsupportedMedia, validate_for_dubbing
 from voxforge_core.translation.chain import Coverage
@@ -66,6 +70,13 @@ def ingest(
 
     if wants_separation(context):
         problem = separation_problem(services)
+        if problem is not None:
+            raise LookupError(problem)
+
+    # Raises on a malformed count, which is the point: refused in the first
+    # second, not guessed at.
+    if wants_diarization(context):
+        problem = diarization_problem(services)
         if problem is not None:
             raise LookupError(problem)
 

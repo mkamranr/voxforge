@@ -42,9 +42,21 @@ class Method:
     TRANSLATE = "translate"
     #: Separator engines (ADR-020). Paths in, stems written to the named paths.
     SEPARATE = "separate"
+    #: Diarizer engines (ADR-025). A WAV path in, speaker turns out.
+    DIARIZE = "diarize"
 
     ALL = frozenset(
-        {PING, LOAD, UNLOAD, SHUTDOWN, SYNTHESIZE, TRANSCRIBE, TRANSLATE, SEPARATE}
+        {
+            PING,
+            LOAD,
+            UNLOAD,
+            SHUTDOWN,
+            SYNTHESIZE,
+            TRANSCRIBE,
+            TRANSLATE,
+            SEPARATE,
+            DIARIZE,
+        }
     )
 
 

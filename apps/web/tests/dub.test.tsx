@@ -1,10 +1,10 @@
 /**
  * The dubbing review screen.
  *
- * Two of these tests are about statements the interface is *required* to make.
- * ADR-020 accepted one voice for every speaker and separation off by default,
- * on the condition the UI says so before a render rather than leaving both to
- * be discovered in the output. A test is what keeps that condition true.
+ * Some of these tests are about statements the interface is *required* to
+ * make. ADR-020 accepted separation off by default on the condition the UI
+ * says so before a render, and ADR-025 asks the editor to check the speakers
+ * diarization found. A test is what keeps those conditions true.
  */
 
 import { render, screen, waitFor } from "@testing-library/react";
@@ -82,14 +82,27 @@ describe("the dubbing review screen", () => {
     expect(await screen.findByText("clip.mp4")).toBeInTheDocument();
   });
 
-  it("says speakers are not detected yet, before anything is rendered", async () => {
-    mockFetch({ ...SUMMARY, segments: [segment()] });
+  it("says how many speakers were found, and asks for a listen", async () => {
+    mockFetch({
+      ...SUMMARY,
+      speakers_requested: "auto",
+      speakers_found: 3,
+      segments: [segment()],
+    });
     renderDub();
 
     await userEvent.click(await screen.findByText("clip.mp4"));
 
-    // ADR-020 accepted this limitation only on condition it is stated up front.
-    expect(await screen.findByText(/not detected automatically/i)).toBeInTheDocument();
+    expect(await screen.findByText(/3 speakers found/i)).toBeInTheDocument();
+  });
+
+  it("says how to split a dub made as one speaker", async () => {
+    mockFetch({ ...SUMMARY, speakers_requested: "1", segments: [segment()] });
+    renderDub();
+
+    await userEvent.click(await screen.findByText("clip.mp4"));
+
+    expect(await screen.findByText(/dubbed as one speaker/i)).toBeInTheDocument();
   });
 
   it("warns that the original music is replaced when separation is off", async () => {
@@ -290,6 +303,79 @@ describe("the dubbing review screen", () => {
         expect(String(put?.[0])).toContain("/speakers/speaker-1");
         expect((put?.[1] as RequestInit).body).toContain("v2");
       });
+    });
+
+    const TWO = {
+      ...VOICED,
+      speakers: [
+        {
+          speaker: "speaker-1",
+          voice_profile_id: null,
+          line_count: 1,
+          speech_seconds: 2.5,
+          sample_start_seconds: 0,
+          sample_end_seconds: 2.5,
+        },
+        {
+          speaker: "speaker-2",
+          voice_profile_id: null,
+          line_count: 1,
+          speech_seconds: 3,
+          sample_start_seconds: 3,
+          sample_end_seconds: 6,
+        },
+      ],
+      segments: [
+        segment(),
+        segment({ index: 1, start_seconds: 3, end_seconds: 6, speaker: "speaker-2" }),
+      ],
+    };
+
+    it("merges one speaker into another", async () => {
+      const fetchMock = route((url, init) => {
+        if (url.includes("/v1/voices")) return VOICES;
+        if (init?.method === "POST")
+          return { speaker: "speaker-1", lines_moved: 1, redub_job_id: "j3" };
+        if (url.includes("/v1/dubs/")) return TWO;
+        return [SUMMARY];
+      });
+      renderDub();
+      await userEvent.click(await screen.findByText("clip.mp4"));
+
+      await userEvent.selectOptions(
+        await screen.findByRole("combobox", { name: /merge speaker-2/i }),
+        "speaker-1",
+      );
+
+      await waitFor(() => {
+        const post = fetchMock.mock.calls.find(
+          ([, init]) => (init as RequestInit | undefined)?.method === "POST",
+        );
+        expect(post).toBeDefined();
+        expect(String(post?.[0])).toContain("/speakers/speaker-2/merge");
+        expect((post?.[1] as RequestInit).body).toContain("speaker-1");
+      });
+    });
+
+    it("plays a speaker from the original audio", async () => {
+      const play = vi
+        .spyOn(HTMLMediaElement.prototype, "play")
+        .mockImplementation(() => Promise.resolve());
+      route((url) =>
+        url.includes("/v1/voices") ? VOICES : url.includes("/v1/dubs/") ? TWO : [SUMMARY],
+      );
+      renderDub();
+      await userEvent.click(await screen.findByText("clip.mp4"));
+
+      await userEvent.click(
+        await screen.findByRole("button", { name: /hear speaker-2 in the original/i }),
+      );
+
+      await waitFor(() => {
+        expect(play).toHaveBeenCalled();
+      });
+      const sample = document.querySelector<HTMLAudioElement>("audio[preload='none']");
+      expect(sample?.src).toContain("/speakers/speaker-2/sample");
     });
   });
 });

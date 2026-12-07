@@ -21,6 +21,7 @@ from sqlalchemy import Engine as DbEngine
 from voxforge_core.asr.transcription import TranscriptionService
 from voxforge_core.config import Settings
 from voxforge_core.db.base import Base, create_database_engine
+from voxforge_core.diarization.service import DiarizationService
 from voxforge_core.engines.manifest import EngineManifest, ManifestError
 from voxforge_core.engines.registry import EngineRegistry
 from voxforge_core.models.manager import ModelManager
@@ -91,6 +92,7 @@ class EngineServices:
     transcription: TranscriptionService | None = None
     translation: EngineTranslator | None = None
     separation: SeparationService | None = None
+    diarization: DiarizationService | None = None
 
     def close(self) -> None:
         """Stop any engine subprocess these services started.
@@ -105,6 +107,7 @@ class EngineServices:
             self.transcription,
             self.translation,
             self.separation,
+            self.diarization,
         ):
             if service is not None:
                 service.close()
@@ -185,6 +188,16 @@ def build_engine_services(
     else:
         services.separation = SeparationService(
             models=models, manifest=separator, repo_root=repo_root
+        )
+
+    diarizer = _first_runnable(registry, "diarizer")
+    if diarizer is None:
+        # Unexpected, unlike separation: the engine runs on every platform and
+        # is in the default stack (ADR-025). Dubs can still run as one speaker.
+        logger.warning("no diarization engine is available on this platform")
+    else:
+        services.diarization = DiarizationService(
+            models=models, manifest=diarizer, repo_root=repo_root
         )
 
     return services

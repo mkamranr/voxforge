@@ -30,11 +30,12 @@ what disproved it both survive.
 | [017](ADR-017-observability.md) | Observability with no exporter | M4 | An absent transport, not a disabled one |
 | [018](ADR-018-containerised-runtime.md) | Docker containers: one per engine, desktop connects to compose | M5 | Amends 003 and 011. Cost: Docker Desktop as a prerequisite, no MPS |
 | [019](ADR-019-machine-translation-engine.md) | Translation is an engine kind; the LLM chain sits on top | M6 | **Amended:** NLLB is CC-BY-NC; Opus-MT, and its licence varies per pair |
-| [020](ADR-020-separation-and-diarization.md) | Demucs for separation, diarization deferred | M6 | **Amended:** separation is opt-in — measured RTF 1.39, the north star does not fit it; diarization moves to its own milestone, M8 |
+| [020](ADR-020-separation-and-diarization.md) | Demucs for separation, diarization deferred | M6 | **Amended:** separation is opt-in — measured RTF 1.39, the north star does not fit it; diarization moved to M8, and shipped there (ADR-025) |
 | [021](ADR-021-ffmpeg-acquisition.md) | ffmpeg fetched into the model cache, LGPL build | M6 | **Amended:** baked into the api image, hash-verified, since Docker is the runtime |
 | [022](ADR-022-time-stretch.md) | Lines fitted with ffmpeg `atempo`, watermarked after | M6 | Accepted |
 | [023](ADR-023-incremental-redub.md) | Incremental re-dub: a stored graph per line, the voice track patched in place | M7 | Accepted. Five seconds means edit to playable; the export follows in the background |
 | [024](ADR-024-direction-notes.md) | Direction notes are compiled once, offline by rules or by the ADR-014 endpoint | M7 | Accepted. `instruct` is stored until M11 |
+| [025](ADR-025-diarization.md) | Diarization on sherpa-onnx: pyannote segmentation, CAM++ embedding, threshold 0.7 | M8 | Accepted. Accuracy outside English is unmeasured |
 
 ## Writing one
 

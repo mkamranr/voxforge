@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PROJECT = "voxforge-it"
 #: Every engine service in compose.yaml. Listed rather than derived, so a new
 #: engine is a deliberate addition to what these tests hold to the boundary.
-ENGINE_SERVICES = ("engine-piper", "engine-whisper", "engine-opusmt")
+ENGINE_SERVICES = ("engine-piper", "engine-whisper", "engine-opusmt", "engine-diarize")
 
 pytestmark = [
     pytest.mark.integration,
@@ -281,6 +281,8 @@ class TestDubbing:
             ("piper", "de_DE-thorsten-medium"),
             ("whisper", "tiny.en"),
             ("opusmt", "en-de"),
+            # The dub below detects its speakers, as every dub does by default.
+            ("diarize", "pyannote-seg3-campplus"),
         ):
             installed = stack.run("api", "voxforge", "models", "install", engine, key)
             assert installed.returncode == 0, installed.stderr
