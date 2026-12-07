@@ -63,7 +63,7 @@ def test_an_unrelated_origin_is_not_allowed(client: TestClient) -> None:
 def test_credentials_are_not_allowed_from_anywhere(client: TestClient) -> None:
     """Nothing to protect yet, and enabling it early would be hard to undo.
 
-    Revisited in M9 with the share PIN and API key gates.
+    Revisited in M10 with the share PIN and API key gates.
     """
     response = client.get("/healthz", headers={"Origin": PACKAGED_ORIGINS[0]})
 

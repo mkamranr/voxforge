@@ -12,7 +12,7 @@ M4 process tree and its kill tests carry over unchanged and SQLite is opened by
 one container only (ADR-018). It reaches engines through their gateways when
 `VOXFORGE_RUNTIME=container`, which it inherits from the backend.
 
-**M10 (later):** the same worker reached over an authenticated network channel,
+**M11 (later):** the same worker reached over an authenticated network channel,
 so a second machine can be enrolled as compute. That is why this is a separate
 process now rather than a thread pool -- ADR-015 records the reasoning and the
 cost.

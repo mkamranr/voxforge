@@ -75,7 +75,7 @@ pub fn health_url(port: u16) -> String {
 
 /// The compose file to start: the environment override, else the repository's.
 ///
-/// Only an existing file is returned. Until M9 publishes images, compose
+/// Only an existing file is returned. Until M10 publishes images, compose
 /// builds them from the repository, so a packaged app without a checkout has
 /// nothing it could start -- and reports that rather than a docker error.
 #[must_use]

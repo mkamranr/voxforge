@@ -25,7 +25,7 @@ cat script.txt | voxforge say --voice Narrator --out chapter.wav
 voxforge detect hello.wav
 ```
 
-Arriving later: `transcribe` (M3), `dub` (M6), `batch` (M8), `serve` (M9).
+Arriving later: `transcribe` (M3), `dub` (M6), `batch` (M9), `serve` (M10).
 
 ## Exit codes
 

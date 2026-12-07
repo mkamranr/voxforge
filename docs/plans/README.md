@@ -16,17 +16,24 @@ fact to match what happened.
 | [M3](M3.md) | Transcribe and dictate, transcript cleanup | ✅ |
 | [M4](M4.md) | Job engine: queue, checkpoints, resume, cancellation, telemetry | ✅ |
 | [M5](M5.md) | Containerised deployment: one container per engine, desktop connects to compose | ✅ |
-| [M6](M6.md) | Dubbing v1: separate, transcribe, translate, synthesize, remix, mux | in progress |
-| M7 | Incremental re-dub and the directorial layer | planned |
-| M8 | Long-form: EPUB/PDF import, `.m4b` export | planned |
-| M9 | Interop: OpenAI-compatible API, MCP, `.voxproj`, published images | planned |
-| M10 | Extensibility: plugin SDK, Tier-1 engines, remote workers | planned |
-| M11 | Hardening: eval harness, onboarding, signed installers | planned |
+| [M6](M6.md) | Dubbing v1: separate, transcribe, translate, synthesize, remix, mux | ✅ |
+| [M7](M7.md) | Incremental re-dub and the directorial layer | ✅ |
+| M8 | Diarization: who speaks each line, a voice per speaker | planned |
+| M9 | Long-form: EPUB/PDF import, `.m4b` export | planned |
+| M10 | Interop: OpenAI-compatible API, MCP, `.voxproj`, published images | planned |
+| M11 | Extensibility: plugin SDK, Tier-1 engines, remote workers | planned |
+| M12 | Hardening: eval harness, onboarding, signed installers | planned |
 
 M5 was inserted after M4 when deployment on Docker became a requirement
 ([ADR-018](../decisions/ADR-018-containerised-runtime.md)); every later
 milestone moved down by one. Dubbing, begun as M5 on its own branch, is M6,
 and its ADRs moved from 018–020 to 019–021. Plans and ADRs written before that
 keep their original numbering.
+
+M8 was inserted after M7's plan split diarization out of it
+([ADR-020](../decisions/ADR-020-separation-and-diarization.md), M7
+amendment); long-form, interop, extensibility and hardening moved from
+M8–M11 to M9–M12. Plans and ADRs written before M7 keep the numbers they
+were written with.
 
 The section numbers each plan cites refer to [SPEC.md](../../SPEC.md).

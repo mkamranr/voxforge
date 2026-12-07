@@ -48,7 +48,7 @@ def test_accepts_valid_ports(port: int) -> None:
 
 
 def test_host_is_loopback_and_not_overridable(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Spec section 7: loopback only, with no escape hatch before M9.
+    """Spec section 7: loopback only, with no escape hatch before M10.
 
     ``host`` is a property, so an env var cannot reach it and the extra field is
     ignored rather than applied.

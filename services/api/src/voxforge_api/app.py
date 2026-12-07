@@ -18,6 +18,7 @@ from voxforge_api.routers import (
     cleanup,
     dictation,
     dub_files,
+    dub_review,
     dubs,
     health,
     jobs,
@@ -214,7 +215,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
 
     # Credentials are deliberately disabled: the backend is loopback-only and
-    # has no cookie or session auth to protect. Revisit in M9 alongside the
+    # has no cookie or session auth to protect. Revisit in M10 alongside the
     # share PIN and API key gates.
     app.add_middleware(
         CORSMiddleware,
@@ -247,5 +248,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(models.router)
     app.include_router(dubs.router)
     app.include_router(dub_files.router)
+    app.include_router(dub_review.router)
 
     return app

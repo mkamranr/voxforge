@@ -84,7 +84,7 @@ piper-tts
   Copyleft, and compatible with this application's AGPL-3.0-or-later. It runs
   in its own subprocess with its own virtual environment (see
   docs/decisions/ADR-011-engine-process-isolation.md), which keeps it out of
-  the backend's dependency graph. The Apache-2.0 plugin SDK planned for M10 must
+  the backend's dependency graph. The Apache-2.0 plugin SDK planned for M11 must
   not link it.
 
 onnxruntime (MIT), numpy (BSD-3-Clause)
@@ -103,7 +103,7 @@ built, they contain:
 python:3.11-slim-bookworm (pinned by digest)
   CPython (PSF License) on Debian bookworm. The Debian packages in the base
   image carry their own licences, listed under /usr/share/doc/*/copyright in
-  the image. Publishing images (M9) means distributing those packages, and the
+  the image. Publishing images (M10) means distributing those packages, and the
   licence review for that happens there, not here.
 
 uv (MIT OR Apache-2.0), ghcr.io/astral-sh/uv, pinned by digest

@@ -49,7 +49,10 @@ class DubServices:
     """
 
     media: MediaService
-    transcription: TranscriptionService
+    #: None where no ASR engine is available. Only the ``dub`` job's
+    #: stage 4 needs it, and the worker registers ``dub`` only with one;
+    #: ``redub`` and ``export`` never transcribe.
+    transcription: TranscriptionService | None
     db: DbEngine
     #: None when no MT engine is installed here. The translate stage reports
     #: that as a setup problem rather than failing with a traceback.

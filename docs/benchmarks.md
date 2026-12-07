@@ -74,7 +74,7 @@ table reports between models.
 | Full-recording retention | 10 minutes (~38 MB at 16 kHz) |
 
 **Not measured:** word error rate. It needs a labelled fixture set, which the
-M11 eval harness builds. Transcription of VoxForge's own synthesized speech is
+M12 eval harness builds. Transcription of VoxForge's own synthesized speech is
 word-perfect, and that is a much easier case than real recorded speech — so it
 is reported here as a smoke test rather than as an accuracy figure.
 
@@ -210,6 +210,69 @@ marked a line at a time, muxed to AAC 192k and decoded. Threshold 0.035.
 | Voice only, after AAC | 0.091 |
 | Over a pink-noise bed at 0.5 / 1.0 | 0.044 / 0.040 |
 
+## Re-dub — M7
+
+`uv run python scripts/bench-m7.py`, on **dev-win**, with the CPU at 3–7% load
+from other work before and after. Piper `de_DE-thorsten-medium` (piper-tts
+1.7.0) as a real engine subprocess, the pinned ffmpeg, and the real `redub`
+and `export` jobs on a worker loop in a thread, so its idle poll is in the
+number. Edits go through `edit_line` and `requeue`, the functions the API
+calls.
+
+The project: 1,309 distinct German lines, one every 5.5 s, said in the first
+4.4 s of each, over two hours. After the full build no line ran late. Twenty
+lines picked at random each had one word replaced with a longer one, and the
+clock ran from the edit being saved to the patched track's version moving,
+which is when the preview can play it.
+
+| One-word edit, save to playable | |
+|---|---|
+| median | **1.29 s** |
+| p95 | **1.98 s** |
+| range | 1.00 – 2.94 s (n = 20) |
+| lines rewritten on the track per edit | 1, every time |
+
+Where the median goes:
+
+| Stage | median |
+|---|---|
+| plan (load the project, compare 1,309 lines' addresses) | 57 ms |
+| translate (the edited text is used as is) | 112 ms |
+| synthesize (one line, engine warm) | 139 ms |
+| fit (`atempo` and resample) | 189 ms |
+| patch (mark, write one region in place, fsync, record) | 341 ms |
+
+The stages add up to about 840 ms. The rest is the worker noticing the job
+(it polls every 0.25 s when idle) and the benchmark noticing the version
+(every 5 ms).
+
+Behind each edit the export restarts. Twenty of the twenty-one exports gave
+way to the edit after them, as designed; the last one, a mux of the full
+two-hour track, took **183.8 s**. The full build, with the speech already
+rendered by an earlier run (`--pieces-from`), took 237 s: fit 121 s, lay out
+and write the track 55 s.
+
+### When an edit moves the lines after it
+
+An earlier run spaced the same sentences 4 s apart, in a 3.2 s window. After
+that build **766 of 1,800 lines were already running late**: the sentences
+take 2.7 to 4.9 s to say. Most edits still rewrote one line (median 1.60 s),
+but an edit inside a late run lengthens a line that every later line is
+waiting behind, and all of them move:
+
+| Lines rewritten | Save to playable |
+|---|---|
+| 1 or 3 | 1.36 – 2.26 s |
+| 109 | 6.30 s |
+| 457 | 20.52 s |
+| 597 | 26.61 s |
+
+That is about **44 ms for each line that moves**. A moved line has to be
+marked again, because the watermark's chip sequence is aligned to where on the
+track a line starts. ADR-023 accepted this (the plan's risk 3); a project in
+that state is one the review screen is already flagging, line by line, as
+running late. The headline above is the project as it would be shipped.
+
 ## Watermark — M2
 
 Measured on **dev-intel**, on real Piper speech. Scheme `voxforge-ss-v1`,
@@ -324,7 +387,7 @@ here.
 **Correction.** M0 and M1 both stated ≥ 60 GB free before M2. That assumed
 torch checkpoints. Tier-0 ONNX weights are far smaller — the Piper voice is
 63 MB and the engine's own environment about 200 MB — so **M2 needed roughly
-2 GB**, not 60. The 60 GB figure stands for M10, when Tier-1 GPU engines arrive.
+2 GB**, not 60. The 60 GB figure stands for M11, when Tier-1 GPU engines arrive.
 
 ## Not measured, and why
 
@@ -332,13 +395,13 @@ Honesty about coverage matters more than a full-looking table.
 
 | | |
 |---|---|
-| Cloning speaker similarity | **Tier 0 does not clone at all** — see the [ADR-004 amendment](decisions/ADR-004-tier0-cpu-engine-tier.md). There is nothing to measure until M10. |
-| Naturalness | Piper is a VITS-class model and audibly synthetic. The §1 bar is measured by the M11 eval harness, not asserted before then. |
-| Lossy-codec watermark survival on arbitrary audio | AAC 192k through the dub pipeline is measured above. Other codecs and bitrates, and audio not made by the pipeline, are the M11 eval harness's. |
-| Word error rate | Needs a labelled fixture set; the M11 eval harness builds one. Word-perfect on our own synthesized speech, which is a far easier case than real recordings. |
+| Cloning speaker similarity | **Tier 0 does not clone at all** — see the [ADR-004 amendment](decisions/ADR-004-tier0-cpu-engine-tier.md). There is nothing to measure until M11. |
+| Naturalness | Piper is a VITS-class model and audibly synthetic. The §1 bar is measured by the M12 eval harness, not asserted before then. |
+| Lossy-codec watermark survival on arbitrary audio | AAC 192k through the dub pipeline is measured above. Other codecs and bitrates, and audio not made by the pipeline, are the M12 eval harness's. |
+| Word error rate | Needs a labelled fixture set; the M12 eval harness builds one. Word-perfect on our own synthesized speech, which is a far easier case than real recordings. |
 | Dictation accuracy over long sessions | Only short sessions have been driven end to end. |
 | Incremental re-dub | M7. This is the headline number and belongs in the README once it exists. |
 | Durable-write cost on Linux | macOS `fsync` is not a device flush; the Linux number would be larger and there is no Linux machine here. |
-| Job throughput under contention | One worker, one job at a time (ADR-015). Concurrency is M10, and measuring contention that cannot happen yet would be inventing a workload. |
+| Job throughput under contention | One worker, one job at a time (ADR-015). Concurrency is M11, and measuring contention that cannot happen yet would be inventing a workload. |
 | WebKit rendering and audit | Playwright installs no browser on macOS 12, so the WebKit pass runs only in CI. This machine can prove the audit passes in Chrome and nothing more. |
 | Cold start | The shell opens, but there is no meaningful first-run work to time until the model manager lands in M2. |

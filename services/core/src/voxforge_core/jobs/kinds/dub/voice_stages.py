@@ -5,35 +5,43 @@ through, so the job still succeeds with its transcript and translation, which
 is what a user who only wanted subtitles asked for.
 
 **Pieces are named by what they contain, not by where they sit.** A spoken
-line is ``<content address>.wav``, where the address covers the text, the
-voice and its settings. A fitted line also carries its speed. Three things
-follow from that:
+line is ``speech/<address>.wav`` and a fitted one ``fit/<address>.wav``, with
+the addresses from ``dubbing.graph`` (ADR-023). Three things follow:
 
 - a resumed stage finds the pieces an earlier attempt made and renders only
   what is missing, which is the per-item checkpoint ``synthesize.py`` has;
 - the same line said twice is rendered once;
-- a re-dub after one edit re-renders one line, which is what M7's incremental
-  re-dub needs and gets without further work here.
+- a ``redub`` after one edit re-renders one line, because it builds lines
+  with the same functions (``lines.py``) and finds the rest by address.
 
-Pieces are **not** watermarked here. Stage 9 marks the finished voice track
-once, so the mark is not embedded twice in the same audio and nobody has to
-decide which copy counts. Nothing in this module's scratch directory leaves
-it.
+Pieces are **not** watermarked here. Stage 9 marks each line as it lays it
+on the voice track, so the mark is not embedded twice in the same audio.
+Nothing in a dub's piece directories leaves it.
 """
 
 from __future__ import annotations
 
-import wave
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from voxforge_core.addressing import content_address
-from voxforge_core.audio.wav import write_wav
-from voxforge_core.dubbing.rate import plan_rate
-from voxforge_core.dubbing.store import edited_texts, record_fit
+from voxforge_core.dubbing.rate import RateTolerance
+from voxforge_core.dubbing.store import LineOverride, line_overrides, record_lines
 from voxforge_core.jobs.definitions import JobContext
-from voxforge_core.jobs.kinds.dub.common import DubServices, scratch, source_address
+from voxforge_core.jobs.kinds.dub.common import (
+    SOLE_SPEAKER,
+    DubServices,
+    scratch,
+    source_address,
+)
+from voxforge_core.jobs.kinds.dub.lines import (
+    Spoken,
+    Voices,
+    delivery,
+    fit_line,
+    project_dir,
+    speak,
+)
 from voxforge_core.models.catalog import find_model, models_for_engine
 from voxforge_core.synthesis import (
     SynthesisPlan,
@@ -41,7 +49,7 @@ from voxforge_core.synthesis import (
     SynthesisService,
 )
 
-__all__ = ["fit", "synthesize", "voice_problem", "wants_voice"]
+__all__ = ["fit", "synthesize", "voice_problem", "wants_voice", "work_dir"]
 
 
 def wants_voice(context: JobContext) -> bool:
@@ -103,66 +111,77 @@ def voice_problem(services: DubServices, context: JobContext) -> str | None:
     )
 
 
-def _seconds(path: Path) -> float:
-    with wave.open(str(path), "rb") as handle:
-        return handle.getnframes() / float(handle.getframerate())
-
-
-def _spoken(services: DubServices, context: JobContext, rows: list[Any]) -> list[str]:
-    """What each line says: the pipeline's text, unless a human changed it."""
+def work_dir(context: JobContext, previous: Mapping[str, Any]) -> Path:
+    """Where this dub's pieces go: its project directory, else scratch."""
     dub_id = context.request.get("dub_id")
-    edits = edited_texts(services.db, str(dub_id)) if dub_id else {}
-    return [edits.get(int(row["index"]), str(row.get("text") or "")) for row in rows]
+    if dub_id:
+        return project_dir(context.data_dir, str(dub_id))
+    return scratch(context, source_address(previous))
+
+
+def _overrides(services: DubServices, context: JobContext) -> dict[int, LineOverride]:
+    dub_id = context.request.get("dub_id")
+    return line_overrides(services.db, str(dub_id)) if dub_id else {}
 
 
 def synthesize(
     services: DubServices, context: JobContext, previous: Mapping[str, Any]
 ) -> dict[str, Any]:
-    """Render each segment's line, committing progress after every one."""
+    """Render each segment's line, committing progress after every one.
+
+    What a line says, who says it and how come from the database when a human
+    set them (``dubbing.store.line_overrides``): their wording, their speaker
+    label, their compiled direction.
+    """
     if not wants_voice(context):
         context.log("no voice chosen: this dub is subtitles only")
         return {**dict(previous), "voiced": False}
 
     rows: list[dict[str, Any]] = [dict(row) for row in previous["segments"]]
-    texts = _spoken(services, context, rows)
-    sample = next((t for t in texts if t.strip()), None)
-    if sample is None:
+    overrides = _overrides(services, context)
+    texts = [
+        (o.text if (o := overrides.get(int(row["index"]))) and o.text else None)
+        or str(row.get("text") or "")
+        for row in rows
+    ]
+    if not any(t.strip() for t in texts):
         context.log("no segment has any text to speak", level="warning")
         return {**dict(previous), "voiced": False}
 
-    synthesis, plan = _prepare(services, context, sample)
-    work = scratch(context, source_address(previous)) / "voice"
-    work.mkdir(parents=True, exist_ok=True)
-    profile = plan.profile
+    synthesis, default = _prepare(services, context, "-")
+    voices = Voices(
+        synthesis,
+        services.db,
+        context.request.get("dub_id"),
+        str(context.request["voice_profile_id"]),
+    )
+    work = work_dir(context, previous)
 
     context.declare_items(len(rows))
     for position, (row, text) in enumerate(zip(rows, texts, strict=True)):
         # Between lines, never inside one.
         context.check_cancelled()
-        row["spoken_text"] = text
+        override = overrides.get(int(row["index"]))
+        speaker = (
+            override.speaker if override else str(row.get("speaker") or SOLE_SPEAKER)
+        )
+        settings, ceiling = delivery(override.direction if override else None)
+        row.update(spoken_text=text, speaker=speaker, max_speed=ceiling)
         if not text.strip():
-            row["speech_path"] = None
+            row.update(speech_path=None, speech_address=None)
             context.progress(position + 1)
             continue
 
-        address = content_address(
-            text=text,
-            engine_id=profile.engine_id,
-            engine_voice_id=profile.engine_voice_id,
-            settings=plan.settings,
+        spoken = speak(synthesis, voices.plan_for(speaker), text, settings, work)
+        row.update(
+            speech_path=str(spoken.path),
+            speech_s=spoken.seconds,
+            speech_address=spoken.address,
+            voice_profile_id=voices.profile_for(speaker),
         )
-        piece = work / f"{address[:32]}.wav"
-        if not piece.is_file():
-            audio = synthesis.render_one(plan, text)
-            # Written then renamed, so a kill mid-write leaves no truncated
-            # piece for the next attempt to take as finished.
-            partial = piece.with_name(f".{piece.name}.part")
-            write_wav(partial, audio)
-            partial.replace(piece)
-        row["speech_path"] = str(piece)
-        row["speech_s"] = _seconds(piece)
         context.progress(position + 1)
 
+    profile = default.profile
     return {
         **dict(previous),
         "voiced": True,
@@ -170,7 +189,7 @@ def synthesize(
             "profile_id": profile.id,
             "engine_id": profile.engine_id,
             "engine_voice_id": profile.engine_voice_id,
-            "model_sha256": plan.model_sha256,
+            "model_sha256": default.model_sha256,
         },
         "segments": rows,
     }
@@ -190,16 +209,15 @@ def fit(
         return {**dict(previous), "fitted": False}
 
     rows: list[dict[str, Any]] = [dict(row) for row in previous["segments"]]
-    work = scratch(context, source_address(previous)) / "fit"
+    work = work_dir(context, previous)
     total = float(previous.get("duration_seconds") or 0.0)
 
     context.declare_items(len(rows))
-    fitted: dict[int, float] = {}
     overflowing = 0
     for position, row in enumerate(rows):
         context.check_cancelled()
-        speech = row.get("speech_path")
-        if not speech:
+        if not row.get("speech_path"):
+            row.update(fitted_path=None, fit_address=None, fitted_s=None)
             context.progress(position + 1)
             continue
 
@@ -207,25 +225,27 @@ def fit(
         following = (
             float(rows[position + 1]["start_s"]) if position + 1 < len(rows) else total
         )
-        plan = plan_rate(
-            natural_s=float(row["speech_s"]),
-            # A zero-length segment still has to be spoken somewhere.
-            target_s=max(end - start, 0.01),
-            headroom_s=max(following - end, 0.0),
+        fitted = fit_line(
+            services.media,
+            Spoken(
+                Path(str(row["speech_path"])),
+                str(row["speech_address"]),
+                float(row["speech_s"]),
+            ),
+            window_s=end - start,
+            headroom_s=following - end,
+            max_speed=float(row.get("max_speed") or RateTolerance().max_speed),
+            work=work,
         )
-        piece = work / f"{Path(str(speech)).stem}-{plan.speed:.4f}.wav"
-        if not piece.is_file():
-            services.media.retime(Path(str(speech)), piece, speed=plan.speed)
-
-        # The file's length, not the plan's: ffmpeg 8.1's atempo adds about
-        # 20 ms of tail, and the review UI should show what will be heard.
-        actual = _seconds(piece)
-        row["fitted_path"] = str(piece)
-        row["fitted_s"] = actual
-        row["speed"] = plan.speed
-        row["overflow_s"] = plan.overflow_s
-        fitted[int(row["index"])] = actual
-        overflowing += plan.overflow_s > 0
+        row.update(
+            fitted_path=str(fitted.path),
+            fitted_s=fitted.seconds,
+            fitted_frames=fitted.frames,
+            fit_address=fitted.address,
+            speed=fitted.speed,
+            overflow_s=fitted.overflow_s,
+        )
+        overflowing += fitted.overflow_s > 0
         context.progress(position + 1)
 
     if overflowing:
@@ -236,5 +256,5 @@ def fit(
         )
     dub_id = context.request.get("dub_id")
     if dub_id:
-        record_fit(services.db, str(dub_id), fitted)
+        record_lines(services.db, str(dub_id), rows)
     return {**dict(previous), "fitted": True, "segments": rows}

@@ -59,7 +59,7 @@ def repo_root() -> Path:
 
     Development-only, matching the equivalent in the backend and the Tauri
     shell. A packaged build ships engines at a known location; that packaging
-    is M10 work.
+    is M11 work.
     """
     for parent in Path(__file__).resolve().parents:
         if (parent / "pnpm-workspace.yaml").is_file():

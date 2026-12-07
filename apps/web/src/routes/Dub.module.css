@@ -154,3 +154,50 @@
   flex-wrap: wrap;
   gap: var(--space-3);
 }
+
+.rowActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.speaker {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.direction {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+}
+
+.directionLabel {
+  font-weight: 600;
+}
+
+.directionDetail {
+  color: var(--text-muted);
+}
+
+.preview,
+.speakers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.preview audio {
+  inline-size: 100%;
+}
+
+.speakerRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}

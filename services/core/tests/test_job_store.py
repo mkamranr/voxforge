@@ -198,6 +198,33 @@ def test_claim_is_fifo_and_records_the_worker(store: JobStore) -> None:
     assert second != first
 
 
+def test_a_job_cancelled_between_read_and_claim_is_skipped(
+    store: JobStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Since M7 an edit cancels the queued export it supersedes, which can land
+    # after the worker has read which job is oldest and before it takes it.
+    cancelled = make_job(store)
+    survivor = make_job(store)
+    oldest = store._oldest_queued
+
+    def race() -> str | None:
+        candidate = oldest()
+        if candidate == cancelled:
+            store.request_cancel(cancelled)
+        return candidate
+
+    monkeypatch.setattr(store, "_oldest_queued", race)
+
+    claimed = store.claim_next(worker_pid=11)
+
+    assert claimed is not None
+    assert claimed.id == survivor
+    gone = store.get(cancelled)
+    assert gone is not None
+    assert gone.state is JobState.CANCELLED
+    assert gone.worker_pid is None
+
+
 def test_a_finished_job_has_a_finish_time_and_no_worker(store: JobStore) -> None:
     job_id = make_job(store)
     store.claim_next(worker_pid=7)

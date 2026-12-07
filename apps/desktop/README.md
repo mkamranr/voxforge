@@ -48,7 +48,7 @@ connection that spawned them (see `services/engines/gateway`).
 
 ## Known limits
 
-- **A packaged build needs a checkout** (or `VOXFORGE_COMPOSE_FILE`) until M9
+- **A packaged build needs a checkout** (or `VOXFORGE_COMPOSE_FILE`) until M10
   publishes images: compose builds them from the repository's sources.
 - **The Rust changes in M5 were written without a Rust toolchain** on the
   development machine. CI's `desktop` job (`cargo fmt`, `clippy -D warnings`,
@@ -58,7 +58,7 @@ connection that spawned them (see `services/engines/gateway`).
 
 `rust-toolchain.toml` pins 1.97.1, but that file is a rustup feature — a
 Homebrew-installed toolchain ignores it, so on such a machine the pin is
-advisory. rustup becomes required at M11 for universal and cross builds.
+advisory. rustup becomes required at M12 for universal and cross builds.
 
 Icons are placeholders generated from `icons/source.png`. Regenerate with
 `pnpm tauri icon apps/desktop/src-tauri/icons/source.png -o apps/desktop/src-tauri/icons`.

@@ -14,8 +14,8 @@ fields.
 | Tier | What | Milestone |
 |---|---|---|
 | 0 | ONNX/GGUF cloning TTS + Whisper-family ASR, CPU, runs anywhere | M2 / M3 |
-| 1 | Torch GPU engines, word-timestamp ASR, streaming ASR | M10 |
-| 2 | Community plugins via `packages/plugin-sdk` | M10 |
+| 1 | Torch GPU engines, word-timestamp ASR, streaming ASR | M11 |
+| 2 | Community plugins via `packages/plugin-sdk` | M11 |
 
 Heavy engines run in their own subprocess with their own dependency set, so a
 crashing engine cannot take down the backend (spec §4).

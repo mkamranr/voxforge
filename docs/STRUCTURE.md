@@ -33,6 +33,7 @@ apps/
     src/locales/      en, ar, de catalogs                                     M1
     src/app/          shell, routing, section table                           M1
     src/routes/dub/   three-column review: segment row, timecode              M6
+                      direction, speakers, voice track preview              M7
     e2e/              Playwright: axe, keyboard, layout                       M1
 services/
   api/              FastAPI: routers, schemas, middleware                    M0
@@ -42,8 +43,11 @@ services/
     cleanup/          rules pass, endpoint client, address classifier        M3
     db/               models.py (M2-M3), jobs.py (M4), dubs.py (M6)         M0
     dubbing/          subtitle rules, speech-rate fitting, voice timeline   M6
+                      line graph, frame-exact layout, in-place patching     M7
+    directing/        direction notes: rules and endpoint compilers         M7
     jobs/             queue, state machines, checkpoints, event log          M4
       kinds/            synthesis, transcription, and dub job definitions    M4
+                        redub and export, review, coalescing (dub/)          M7
     media/            container probing, ffmpeg command lines (ADR-021)      M6
     telemetry/        spans, metrics, JSON logs -- no exporter (ADR-017)     M4
     translation/      the chain, the mt-engine client, the endpoint reviewer M6
@@ -58,9 +62,9 @@ services/
     gateway/          stdlib-only: one engine process per connection         M5
     Dockerfile        every engine image, parametrised by ENGINE             M5
   worker/           the job worker: claims, runs, checkpoints, resumes      M4
-                    (M10 extends the same process over a network)
+                    (M11 extends the same process over a network)
 packages/
-  plugin-sdk/       published Python SDK for out-of-tree engines (Apache-2.0) M10
+  plugin-sdk/       published Python SDK for out-of-tree engines (Apache-2.0) M11
 cli/                the `voxforge` command                                   M2
 scripts/            bootstrap, dev, ci-local, check-file-size, check-css,
                     check-no-exporter                                    M0
@@ -72,6 +76,7 @@ docs/
 tests/
   unit/             environment invariants; the compose boundary            M5
   integration/      resume-after-kill through real processes                 M4
+                    a re-dub killed mid-patch, repaired by the next one     M7
                     the compose stack, opt-in, Linux + Docker                M5
   e2e/              Playwright                                               M1
   fixtures/         small, license-cleared assets
@@ -210,7 +215,7 @@ Dub segments are transcripts, and one setting means one place to turn it off.
 `127.0.0.1` only, and not configurable. `Settings.host` is a property rather
 than a field, so no environment variable or flag can reach it. The two gates for
 non-loopback access — a per-session share PIN for consumption routes and a
-durable API key for everything — are M9, and until they exist there must be no
+durable API key for everything — are M10, and until they exist there must be no
 way to expose the process.
 
 **In Docker the boundary moves, it does not widen** (ADR-018). Inside a

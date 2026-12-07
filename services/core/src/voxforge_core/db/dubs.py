@@ -20,11 +20,13 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
+from sqlalchemy import false as sa_false
+from sqlalchemy import true as sa_true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from voxforge_core.db.base import Base, UtcDateTime
 
-__all__ = ["Dub", "DubSegment"]
+__all__ = ["Dub", "DubSegment", "DubSpeaker"]
 
 
 def _new_id() -> str:
@@ -78,6 +80,28 @@ class Dub(Base):
     #: The muxed video, once stage 9 has written it. Null until then.
     output_path: Mapped[str | None] = mapped_column(Text, nullable=True)
 
+    #: What a re-dub needs that only the first run learned (ADR-023). A
+    #: ``redub`` never reads the source file, so stage 9 records these.
+    watermark: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=sa_true()
+    )
+    watermark_disabled_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    has_video: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    bed_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    #: The persistent voice track, patched in place by each re-dub.
+    track_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: Bumped after every write to the track, so a reader can tell that what
+    #: it fetched is out of date.
+    track_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    #: True from a re-dub until the export after it finishes: the download no
+    #: longer matches the track.
+    export_stale: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=sa_false()
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         UtcDateTime(timezone=True), nullable=False, default=_utcnow
     )
@@ -86,6 +110,9 @@ class Dub(Base):
         back_populates="dub",
         cascade="all, delete-orphan",
         order_by="DubSegment.index",
+    )
+    speakers: Mapped[list[DubSpeaker]] = relationship(
+        cascade="all, delete-orphan", order_by="DubSpeaker.speaker"
     )
 
     __table_args__ = (
@@ -131,8 +158,8 @@ class DubSegment(Base):
     critique: Mapped[str | None] = mapped_column(Text, nullable=True)
     adapted_text: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    #: A constant until M7 adds diarization. Present now because adding it
-    #: later would mean migrating every project (ADR-020).
+    #: ``speaker-1`` until M8's diarization; M7 lets a human relabel it, and
+    #: ``DubSpeaker`` maps a label to a voice (ADR-020, M7 amendment).
     speaker: Mapped[str] = mapped_column(
         String(64), nullable=False, default="speaker-1"
     )
@@ -151,6 +178,22 @@ class DubSegment(Base):
     #: overwritten by a re-run that would otherwise regenerate it.
     edited: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
+    #: A human's direction for this line, as written (ADR-024).
+    direction: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: What the direction compiled to, as JSON. Only this reaches the pipeline.
+    direction_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    #: The stored dependency graph (ADR-023): the address of each artefact
+    #: this line was last built from. Null until the stage that makes it ran.
+    translation_address: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    speech_address: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    fit_address: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    #: The fitted audio laid on the track for this line.
+    fitted_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: Where on the track this line sits, in frames at the dub's rate.
+    placed_frame: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    placed_frames: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
     dub: Mapped[Dub] = relationship(back_populates="segments")
 
     __table_args__ = (
@@ -159,4 +202,25 @@ class DubSegment(Base):
         CheckConstraint(
             "end_seconds >= start_seconds", name="ck_dub_segment_span_forward"
         ),
+    )
+
+
+class DubSpeaker(Base):
+    """Which voice speaks one speaker's lines in one dub.
+
+    A speaker with no row speaks in the dub's own voice. Deleting the profile
+    deletes the mapping, and those lines fall back to the dub's voice rather
+    than to silence.
+    """
+
+    __tablename__ = "dub_speaker"
+
+    dub_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("dub.id", ondelete="CASCADE"), primary_key=True
+    )
+    speaker: Mapped[str] = mapped_column(String(64), primary_key=True)
+    voice_profile_id: Mapped[str] = mapped_column(
+        String(32),
+        ForeignKey("voice_profile.id", ondelete="CASCADE"),
+        nullable=False,
     )

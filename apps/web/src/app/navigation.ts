@@ -24,7 +24,7 @@ export const SECTIONS: readonly Section[] = [
   { id: "transcribe", path: "/transcribe", labelKey: "transcribe", descriptionKey: "transcribe", milestone: "M3" },
   { id: "jobs", path: "/jobs", labelKey: "jobs", descriptionKey: "jobs", milestone: "M4" },
   { id: "dub", path: "/dub", labelKey: "dub", descriptionKey: "dub", milestone: "M6" },
-  { id: "library", path: "/library", labelKey: "library", descriptionKey: "library", milestone: "M8" },
+  { id: "library", path: "/library", labelKey: "library", descriptionKey: "library", milestone: "M9" },
   { id: "settings", path: "/settings", labelKey: "settings", descriptionKey: "settings", milestone: "M2" },
 ];
 

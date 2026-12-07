@@ -10,7 +10,7 @@ import pytest
 from voxforge_core.audio import watermark
 from voxforge_core.audio.watermark import HOP_SAMPLES
 from voxforge_core.audio.wav import AudioBuffer, read_wav, write_wav
-from voxforge_core.dubbing.timeline import Line, schedule, write_timeline
+from voxforge_core.dubbing.timeline import FADE_S, Line, layout, write_timeline
 
 RATE = 44_100
 
@@ -25,35 +25,43 @@ def _tone(path: Path, seconds: float, rate: int = RATE, seed: int = 0) -> Path:
     return path
 
 
-class TestSchedule:
-    def test_lines_that_fit_start_where_they_were_said(self) -> None:
-        lines = [
-            Line(0, Path("a"), 0.0, 1.0),
-            Line(1, Path("b"), 2.0, 1.0),
+def _line(index: int, path: str, start_s: float, seconds: float) -> Line:
+    return Line(index, Path(path), start_s, round(seconds * RATE))
+
+
+class TestLayout:
+    def test_lines_that_fit_start_on_the_grid_where_they_were_said(self) -> None:
+        slots = layout([_line(0, "a", 0.0, 1.0), _line(1, "b", 2.0, 1.0)], RATE)
+        assert [s.frame for s in slots] == [
+            0,
+            round(2 * RATE / HOP_SAMPLES) * HOP_SAMPLES,
         ]
-        assert [p.start_s for p in schedule(lines)] == [0.0, 2.0]
-        assert all(p.delayed_s == 0.0 for p in schedule(lines))
+        assert all(s.delayed_s(RATE) == 0.0 for s in slots)
+        assert all(s.frame % HOP_SAMPLES == 0 for s in slots)
 
     def test_a_line_that_would_overlap_is_pushed_back_not_overlaid(self) -> None:
-        placements = schedule(
-            [Line(0, Path("a"), 0.0, 2.5), Line(1, Path("b"), 2.0, 1.0)]
-        )
-        assert placements[1].start_s == pytest.approx(2.5)
-        assert placements[1].delayed_s == pytest.approx(0.5)
+        slots = layout([_line(0, "a", 0.0, 2.5), _line(1, "b", 2.0, 1.0)], RATE)
+        assert slots[1].frame >= slots[0].end
+        assert slots[1].frame - slots[0].end < HOP_SAMPLES
+        assert slots[1].delayed_s(RATE) == pytest.approx(0.5, abs=HOP_S)
 
     def test_a_delay_carries_on_down_the_line(self) -> None:
-        placements = schedule(
+        slots = layout(
             [
-                Line(0, Path("a"), 0.0, 3.0),
-                Line(1, Path("b"), 2.0, 1.0),
-                Line(2, Path("c"), 3.5, 1.0),
-            ]
+                _line(0, "a", 0.0, 3.0),
+                _line(1, "b", 2.0, 1.0),
+                _line(2, "c", 3.5, 1.0),
+            ],
+            RATE,
         )
-        assert [p.start_s for p in placements] == pytest.approx([0.0, 3.0, 4.0])
+        # Each push-back can land up to one hop late, so two in a row: two.
+        assert [s.frame / RATE for s in slots] == pytest.approx(
+            [0.0, 3.0, 4.0], abs=2 * HOP_S
+        )
 
     def test_input_order_does_not_matter(self) -> None:
-        lines = [Line(1, Path("b"), 2.0, 1.0), Line(0, Path("a"), 0.0, 1.0)]
-        assert [p.line.index for p in schedule(lines)] == [0, 1]
+        lines = [_line(1, "b", 2.0, 1.0), _line(0, "a", 0.0, 1.0)]
+        assert [s.line.index for s in layout(lines, RATE)] == [0, 1]
 
 
 class TestWriteTimeline:
@@ -65,7 +73,7 @@ class TestWriteTimeline:
 
         length = write_timeline(
             destination,
-            schedule([Line(0, line, 2.0, 1.0)]),
+            layout([Line(0, line, 2.0, RATE)], RATE),
             total_s=5.0,
             sample_rate=RATE,
             mark=False,
@@ -75,9 +83,13 @@ class TestWriteTimeline:
         assert length == pytest.approx(5.0)
         assert track.duration_seconds == pytest.approx(5.0)
         onset = int(np.flatnonzero(track.samples)[0])
-        # On the watermark's hop grid, within one hop of where it was said.
-        assert onset % HOP_SAMPLES == 0
-        assert abs(onset - 2 * RATE) < HOP_SAMPLES
+        start = layout([Line(0, line, 2.0, RATE)], RATE)[0].frame
+        # On the watermark's hop grid, within one hop of where it was said;
+        # the first sound is inside the line's fade-in.
+        assert start % HOP_SAMPLES == 0
+        assert abs(start - 2 * RATE) < HOP_SAMPLES
+        assert not track.samples[:start].any()
+        assert start <= onset < start + round(FADE_S * RATE)
 
     def test_runs_past_the_end_rather_than_cutting_the_last_line(
         self, tmp_path: Path
@@ -85,7 +97,7 @@ class TestWriteTimeline:
         line = _tone(tmp_path / "line.wav", 2.0)
         length = write_timeline(
             tmp_path / "voice.wav",
-            schedule([Line(0, line, 4.0, 2.0)]),
+            layout([Line(0, line, 4.0, 2 * RATE)], RATE),
             total_s=5.0,
             sample_rate=RATE,
             mark=False,
@@ -95,7 +107,7 @@ class TestWriteTimeline:
     def test_marks_each_line_when_asked(self, tmp_path: Path) -> None:
         line = _tone(tmp_path / "line.wav", 3.0)
         marked, plain = tmp_path / "marked.wav", tmp_path / "plain.wav"
-        placements = schedule([Line(0, line, 0.5, 3.0)])
+        placements = layout([Line(0, line, 0.5, 3 * RATE)], RATE)
 
         write_timeline(marked, placements, total_s=4.0, sample_rate=RATE, mark=True)
         write_timeline(plain, placements, total_s=4.0, sample_rate=RATE, mark=False)
@@ -106,13 +118,13 @@ class TestWriteTimeline:
     def test_lines_marked_apart_detect_as_one_track(self, tmp_path: Path) -> None:
         """Off-grid starts, in different chip phases: the case that needs care."""
         lines = [
-            Line(i, _tone(tmp_path / f"{i}.wav", 1.2, seed=i), start, 1.2)
+            Line(i, _tone(tmp_path / f"{i}.wav", 1.2, seed=i), start, round(1.2 * RATE))
             for i, start in enumerate([0.37, 2.01, 3.93, 6.3])
         ]
         destination = tmp_path / "voice.wav"
 
         write_timeline(
-            destination, schedule(lines), total_s=8.0, sample_rate=RATE, mark=True
+            destination, layout(lines, RATE), total_s=8.0, sample_rate=RATE, mark=True
         )
 
         assert watermark.detect(read_wav(destination)).detected
@@ -126,10 +138,42 @@ class TestWriteTimeline:
         with pytest.raises(ValueError, match="22050 Hz"):
             write_timeline(
                 destination,
-                schedule([Line(0, line, 0.0, 1.0)]),
+                layout([Line(0, line, 0.0, 22_050)], RATE),
                 total_s=2.0,
                 sample_rate=RATE,
                 mark=False,
             )
 
         assert not destination.exists()
+
+
+class TestFades:
+    def test_every_line_starts_and_ends_at_silence(self, tmp_path: Path) -> None:
+        line = _tone(tmp_path / "line.wav", 1.0)
+        destination = tmp_path / "voice.wav"
+        slots = layout([Line(0, line, 1.0, RATE)], RATE)
+        write_timeline(destination, slots, total_s=3.0, sample_rate=RATE, mark=False)
+
+        samples = read_wav(destination).samples
+        start, end = slots[0].frame, slots[0].end
+        assert samples[start] == 0.0
+        assert abs(samples[end - 1]) < 0.01
+        fade = round(FADE_S * RATE)
+        # The first few frames are quieter than the unfaded body.
+        assert (
+            np.abs(samples[start : start + fade // 4]).max()
+            < np.abs(samples[start + fade : start + 4 * fade]).max()
+        )
+
+    def test_a_line_whose_file_changed_after_layout_is_refused(
+        self, tmp_path: Path
+    ) -> None:
+        line = _tone(tmp_path / "line.wav", 1.0)
+        with pytest.raises(ValueError, match="changed after the layout"):
+            write_timeline(
+                tmp_path / "voice.wav",
+                layout([Line(0, line, 0.0, RATE + 5)], RATE),
+                total_s=2.0,
+                sample_rate=RATE,
+                mark=False,
+            )

@@ -152,7 +152,7 @@ data volume is kept.
 |---|---|
 | App says "Docker is not installed" | `docker` is not on `PATH`. Install Docker Desktop, then retry |
 | App says "Docker is installed but not running" | Start Docker Desktop. The daemon must be up before the app can start the stack |
-| App says "No compose file was found" | The app is not running from a checkout. Set `VOXFORGE_COMPOSE_FILE` to this repository's `compose.yaml`. Published images arrive in M9 |
+| App says "No compose file was found" | The app is not running from a checkout. Set `VOXFORGE_COMPOSE_FILE` to this repository's `compose.yaml`. Published images arrive in M10 |
 | `port is already allocated` | Something else is using 8756. Set `VOXFORGE_PORT` to another port |
 | `engine 'piper' ... cannot reach the engine gateway` | The engine container is down. Run `docker compose ps`, then `docker compose logs engine-piper` |
 | CLI says "no such file" for a file you can see | The file is outside the media folder. Copy it into `./media` |

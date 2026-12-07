@@ -12,8 +12,9 @@ from pathlib import Path
 from typing import Any
 
 from voxforge_core.asr.transcription import TranscriptionRequest
+from voxforge_core.dubbing.graph import translation_address
 from voxforge_core.dubbing.segmentation import segment_words
-from voxforge_core.dubbing.store import save_segments
+from voxforge_core.dubbing.store import line_overrides, save_segments
 from voxforge_core.dubbing.subtitles import TimedText, lint, wrap_lines
 from voxforge_core.dubbing.transcript import words_from_segments
 from voxforge_core.jobs.checkpoints import stage_address
@@ -26,6 +27,7 @@ from voxforge_core.jobs.kinds.dub.common import (
     current_reviewer,
     source_language,
 )
+from voxforge_core.jobs.kinds.dub.lines import translator_identity
 from voxforge_core.translation.chain import translate_segment
 
 __all__ = [
@@ -52,6 +54,8 @@ def transcribe(
     intermediate this job owns, and filing one row per dub in a library meant
     for transcriptions the user asked for would be clutter.
     """
+    if services.transcription is None:
+        raise LookupError("no speech recognition engine is available here")
     result = services.transcription.transcribe(
         TranscriptionRequest(
             audio_path=_asr_audio(previous),
@@ -165,18 +169,25 @@ def translate(
     rows = list(previous["segments"])
     language = previous.get("source_language")
     budget = RULES.max_chars_per_line * RULES.max_lines
+    source = str(language) if language else None
+    translator = translator_identity(services.translator, source, target)
+    dub_id = context.request.get("dub_id")
+    overrides = line_overrides(services.db, str(dub_id)) if dub_id else {}
 
     context.declare_items(len(rows))
     translated: list[dict[str, Any]] = []
     for position, row in enumerate(rows):
         context.check_cancelled()
+        override = overrides.get(int(row["index"]))
+        tone = (override.direction or {}).get("tone") if override else None
         result = translate_segment(
             str(row["source_text"]),
-            str(language) if language else None,
+            source,
             target,
             services.translator,
             reviewer,
             max_chars=budget,
+            tone=tone,
         )
         translated.append(
             {
@@ -185,6 +196,14 @@ def translate(
                 "critique": result.critique,
                 "adapted_text": result.adapted,
                 "text": result.final,
+                "translation_address": translation_address(
+                    source_text=str(row["source_text"]),
+                    source_language=source,
+                    target_language=target,
+                    tone=tone,
+                    translator=translator,
+                    chain=reviewer is not None,
+                ),
             }
         )
         context.progress(position + 1)

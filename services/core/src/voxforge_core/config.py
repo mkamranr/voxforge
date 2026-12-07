@@ -2,7 +2,7 @@
 
 The backend binds to loopback only (spec section 7). That is deliberately not
 configurable here: the two gates for non-loopback access -- a per-session share
-PIN for consumption routes and a durable API key for everything -- land in M9,
+PIN for consumption routes and a durable API key for everything -- land in M10,
 and until they exist there must be no way to expose the process to a network.
 
 **The container runtime (ADR-018) does not change that boundary; it moves it.**

@@ -178,7 +178,7 @@
     "noTranslation": "Noch nicht übersetzt.",
     "edited": "Bearbeitet",
     "speaker": "Sprecher",
-    "singleSpeakerNotice": "Alle Sprecher werden mit einer Stimme synchronisiert. Mehrere Stimmen folgen später.",
+    "singleSpeakerNotice": "Sprecher werden noch nicht automatisch erkannt: Jede Zeile beginnt mit einem Sprecher. Ordnen Sie Zeilen neu zu und geben Sie jedem Sprecher unten eine Stimme.",
     "separationOff": "Musik und Effekte des Originals werden ersetzt. Aktivieren Sie die Trennung, um sie zu behalten.",
     "bedLevel": "Hintergrundpegel",
     "lint": "Untertitel-Probleme",
@@ -191,6 +191,22 @@
     "detected": "erkannt",
     "duration": "Dauer",
     "saveSegment": "Speichern",
-    "editSegment": "Diese Zeile bearbeiten"
+    "editSegment": "Diese Zeile bearbeiten",
+    "direction": "Regieanweisung",
+    "directionPlaceholder": "z. B. etwas langsamer, ruhig",
+    "directionApplied": "Angewendet: {{words}}",
+    "directionIgnored": "Nicht verstanden: {{words}}",
+    "directionToneNeedsEndpoint": "Der Tonfall ändert den Wortlaut nur, wenn ein Prüf-Endpunkt eingerichtet ist.",
+    "directionInstructLater": "Hörbar ändert sich noch nichts: Die Anweisung wird für Stimmen aufbewahrt, die Anweisungen annehmen.",
+    "redubbing": "Wird neu vertont…",
+    "play": "Abspielen",
+    "preview": "Vorschau der Sprachspur",
+    "speakers": "Sprecher",
+    "speakerVoice": "Stimme für {{speaker}}",
+    "dubVoice": "Die Stimme der Vertonung",
+    "lineCount_one": "{{count}} Zeile",
+    "lineCount_other": "{{count}} Zeilen",
+    "exportStale": "Der Download enthält Ihre letzten Änderungen noch nicht. Er wird neu erstellt.",
+    "download": "Vertonung herunterladen"
   }
 }

@@ -2,7 +2,9 @@
 
 The editing route is the one with a design in it. Segments are regenerated
 every time the pipeline runs, so a human edit has to survive a re-run -- which
-is what ``edited`` is for. Everything else here is reading.
+is what ``edited`` is for. Since M7 an edit also queues a re-dub of the
+project (ADR-023), and the response names it, so the review screen can show
+the line as re-dubbing until the track version moves.
 
 Creating a project deliberately does *not* probe the file. Stage 1 of the job
 does that, with the binary it already needs, and duplicating it here would mean
@@ -21,12 +23,14 @@ from sqlalchemy import select
 
 from voxforge_api.dependencies import ResourcesDep
 from voxforge_api.schemas.dubs import (
+    DirectionRead,
     DubCreate,
     DubCreated,
     DubRead,
     DubSummary,
     SegmentEdit,
     SegmentRead,
+    SpeakerRead,
     ViolationRead,
 )
 from voxforge_core.db.base import session_scope
@@ -39,6 +43,8 @@ from voxforge_core.dubbing.subtitles import (
     wrap_lines,
 )
 from voxforge_core.jobs.kinds.dub.projects import DubOrder, start_dub
+from voxforge_core.jobs.kinds.dub.review import edit_line, redub_pending, requeue
+from voxforge_core.translation.reviewer import reviewer_from_settings
 
 router = APIRouter(prefix="/v1/dubs", tags=["dubs"])
 
@@ -78,7 +84,28 @@ def _segment_read(segment: DubSegment) -> SegmentRead:
             ViolationRead(code=str(v.code), detail=v.detail)
             for v in lint(displayed, _RULES)
         ],
+        direction=segment.direction,
+        direction_compiled=(
+            DirectionRead.model_validate_json(segment.direction_json)
+            if segment.direction_json
+            else None
+        ),
     )
+
+
+def _speakers(project: Dub) -> list[SpeakerRead]:
+    voices = {row.speaker: row.voice_profile_id for row in project.speakers}
+    counts: dict[str, int] = {}
+    for segment in project.segments:
+        counts[segment.speaker] = counts.get(segment.speaker, 0) + 1
+    return [
+        SpeakerRead(
+            speaker=name,
+            voice_profile_id=voices.get(name),
+            line_count=counts.get(name, 0),
+        )
+        for name in sorted(set(counts) | set(voices))
+    ]
 
 
 def _summary(project: Dub, segment_count: int) -> DubSummary:
@@ -94,6 +121,8 @@ def _summary(project: Dub, segment_count: int) -> DubSummary:
         output_path=project.output_path,
         created_at=project.created_at,
         segment_count=segment_count,
+        track_version=project.track_version,
+        export_stale=project.export_stale,
     )
 
 
@@ -143,25 +172,47 @@ def read_dub(dub_id: str, resources: ResourcesDep) -> DubRead:
         if project is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "no such dub")
         summary = _summary(project, len(project.segments))
-        return DubRead(
+        read = DubRead(
             **summary.model_dump(),
             segments=[_segment_read(segment) for segment in project.segments],
+            speakers=_speakers(project),
         )
+    if resources.jobs is not None:
+        read.redub_pending = redub_pending(resources.jobs, dub_id)
+    return read
 
 
 @router.patch("/{dub_id}/segments/{index}")
 def edit_segment(
     dub_id: str, index: int, payload: SegmentEdit, resources: ResourcesDep
 ) -> SegmentRead:
-    """Replace one segment's adapted text.
+    """Change one line's wording, direction or speaker, and re-dub it.
 
-    Sets ``edited``, which is what stops a later re-run from regenerating over
-    a human's wording.
+    Wording sets ``edited``, which stops a later re-run from regenerating
+    over a human's words. A direction is compiled now, by the endpoint when
+    one is configured and acknowledged, else by the offline rules (ADR-024).
     """
-    with session_scope(resources.db) as session:
-        if session.get(Dub, dub_id) is None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "no such dub")
+    reviewer = (
+        reviewer_from_settings(resources.settings.data_dir)
+        if payload.direction
+        else None
+    )
+    try:
+        edit_line(
+            resources.db,
+            dub_id,
+            index,
+            adapted_text=payload.adapted_text,
+            direction=payload.direction,
+            speaker=payload.speaker,
+            chat=reviewer.chat if reviewer else None,
+            cache_dir=resources.settings.data_dir / "cache" / "directions",
+        )
+    except LookupError as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(error)) from error
 
+    job_id = requeue(resources.db, resources.require_jobs(), dub_id)
+    with session_scope(resources.db) as session:
         segment = session.scalar(
             select(DubSegment).where(
                 DubSegment.dub_id == dub_id, DubSegment.index == index
@@ -169,11 +220,9 @@ def edit_segment(
         )
         if segment is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "no such segment")
-
-        segment.adapted_text = payload.adapted_text
-        segment.edited = True
-        session.flush()
-        return _segment_read(segment)
+        read = _segment_read(segment)
+    read.redub_job_id = job_id
+    return read
 
 
 @router.get("/{dub_id}/subtitles")

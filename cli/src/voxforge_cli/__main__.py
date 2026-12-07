@@ -16,6 +16,7 @@ from voxforge_cli.commands import (
     Context,
     cmd_detect,
     cmd_dub,
+    cmd_dubs,
     cmd_jobs,
     cmd_models,
     cmd_say,
@@ -149,6 +150,19 @@ def build_parser() -> argparse.ArgumentParser:
         "--wait", action="store_true", help="follow the job until it finishes"
     )
 
+    dubs = commands.add_parser("dubs", help="list, show and re-dub projects")
+    dubs_sub = dubs.add_subparsers(dest="dubs_action", required=True)
+    dubs_sub.add_parser("list", help="every project, newest first")
+    dubs_show = dubs_sub.add_parser("show", help="one project and its re-dub state")
+    dubs_show.add_argument("dub_id")
+    dubs_redub = dubs_sub.add_parser(
+        "redub", help="rebuild what changed and patch the voice track"
+    )
+    dubs_redub.add_argument("dub_id")
+    dubs_redub.add_argument(
+        "--wait", action="store_true", help="follow the re-dub until it finishes"
+    )
+
     jobs = commands.add_parser("jobs", help="inspect the job queue")
     jobs_sub = jobs.add_subparsers(dest="jobs_action", required=True)
 
@@ -196,6 +210,7 @@ def main(argv: list[str] | None = None) -> int:
         "transcribe": cmd_transcribe,
         "detect": cmd_detect,
         "dub": cmd_dub,
+        "dubs": cmd_dubs,
         "voices": cmd_voices,
         "jobs": cmd_jobs,
         "models": cmd_models,

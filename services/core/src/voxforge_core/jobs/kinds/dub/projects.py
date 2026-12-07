@@ -66,6 +66,8 @@ def start_dub(db: DbEngine, jobs: JobStore, order: DubOrder) -> tuple[str, str]:
             separate=order.separate,
             bed_level=order.bed_level,
             voice_profile_id=order.voice_profile_id,
+            watermark=order.watermark,
+            watermark_disabled_reason=order.watermark_disabled_reason,
         )
         session.add(project)
         session.flush()

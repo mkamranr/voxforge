@@ -195,3 +195,34 @@ PyTorch, about a gigabyte, built for a stage most dubs skip.
   measurement above used torch 2.2.2 on macOS, so the RTF has not been
   re-measured on the Linux image. It is expected to be no worse, but that is
   not a measurement.
+
+## Amendment (M7) — diarization gets its own milestone
+
+- **Date:** 2026-11-27
+- **Status:** Accepted, replaces "Do it later, deliberately" above
+
+The decision above deferred diarization to M7, on the grounds that the
+directorial layer would need speaker identity and could absorb the work. When
+M7 was planned, that turned out to be two pieces of work, and only one of them
+belongs to the directorial layer:
+
+- **Assigning a voice to a speaker, and fixing a line's speaker by hand.**
+  This is what direction needs, and it is what a user does when an automatic
+  label is wrong. **M7 ships it**:
+  - a `dub_speaker` table;
+  - a speaker column in the review screen;
+  - a re-dub of exactly that speaker's lines when their voice changes.
+- **Finding the speakers automatically.** This is the research task the
+  section above describes: sherpa-onnx, non-gated, with clustering and
+  speaker-count heuristics to tune against real material. It shares nothing
+  with incremental re-dub except the column it writes.
+
+Putting both in M7 would have made the milestone's headline, a benchmarked
+five-second re-dub, depend on a tuning loop with an uncertain end. **Automatic
+diarization is therefore M8**, and long-form, interop, extensibility and
+hardening move down by one to M9–M12.
+
+The choice of sherpa-onnx over pyannote's gated weights stands. Until M8,
+ingest still labels every line `speaker-1`, and the dub setup screen still
+says before the render that every speaker gets one voice unless they are
+relabelled.
