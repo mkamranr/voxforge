@@ -273,6 +273,57 @@ track a line starts. ADR-023 accepted this (the plan's risk 3); a project in
 that state is one the review screen is already flagging, line by line, as
 running late. The headline above is the project as it would be shipped.
 
+## Diarization — M8
+
+`uv run python scripts/spike-m8-diarize.py`, on **dev-win**, sherpa-onnx 2.0.3,
+4 threads. Data: VoxConverse dev (CC-BY-4.0), the diarizers-community parquet
+mirror, first shard of 44 recordings. Twelve tuned the choices; the other 32
+were held out. DER is frame-based (10 ms), overlap scored, 0.25 s collar,
+speakers mapped one to one by the Hungarian method. RTF is wall time over
+audio length.
+
+**Embedding**, 12 recordings (0.83 h, 1 to 17 speakers), window shift 0.25:
+
+| Embedding | DER, true count | DER, auto @0.5 | RTF |
+|---|---|---|---|
+| **3D-Speaker CAM++ (English, VoxCeleb)** | **3.5%** | 8.3% | 0.044 |
+| 3D-Speaker CAM++ (Chinese and English) | 4.4% | 7.4% | 0.041 |
+| 3D-Speaker ERes2Net (English) | 4.3% | 8.0% | 0.113 |
+| NeMo TitaNet-small | 4.8% | 10.0% | 0.048 |
+| WeSpeaker ResNet34-LM | 15.5% | 18.8% | — |
+
+**Clustering threshold**, same 12, automatic count:
+
+| Threshold | 0.3 | 0.4 | 0.6 | **0.7** | 0.8 | 0.9 |
+|---|---|---|---|---|---|---|
+| CAM++ English | 27.3% | 19.1% | 4.0% | **2.9%** | 3.6% | 8.0% |
+| CAM++ Chinese and English | 27.4% | 13.6% | 5.0% | **3.5%** | 5.9% | 10.3% |
+
+**Window shift**, one recording, true count: 0.1 (the sherpa-onnx default)
+gave 4.6% DER at RTF 0.27; 0.25 gave 6.8% at RTF 0.04 to 0.05. The budget is
+30 s per 10 minutes of audio, RTF 0.05.
+
+**Held out**, 32 recordings (3.41 h, 1 to 10 speakers), window shift 0.25:
+
+| Embedding | DER, true count | DER, auto @0.7 | Right count, auto | RTF |
+|---|---|---|---|---|
+| **3D-Speaker CAM++ (English, VoxCeleb)** | **5.1%** | **6.0%** | 16 of 32 | 0.042 – 0.046 |
+| 3D-Speaker CAM++ (Chinese and English) | 6.1% | 6.2% | 13 of 32 | 0.040 – 0.041 |
+
+Missed speech (0.7%) and false alarms (1.0%) are the same in every row, so
+the differences are all speaker confusion. The choice holds out of sample:
+the English model is ahead on both counts.
+
+On held-out data the automatic count is right half the time, but a wrong
+count usually means a short extra or missing cluster: it cost 0.9 points of
+DER over being told the count.
+
+**End to end**, a 179 s English interview through the real dub pipeline: the
+models installed through the model manager in 3.6 s and the diarize stage
+took 8.1 s (RTF 0.045). That run predates the threshold choice and found 6
+speakers for 4; the merge control in the review screen exists for exactly
+this.
+
 ## Watermark — M2
 
 Measured on **dev-intel**, on real Piper speech. Scheme `voxforge-ss-v1`,
@@ -400,7 +451,7 @@ Honesty about coverage matters more than a full-looking table.
 | Lossy-codec watermark survival on arbitrary audio | AAC 192k through the dub pipeline is measured above. Other codecs and bitrates, and audio not made by the pipeline, are the M12 eval harness's. |
 | Word error rate | Needs a labelled fixture set; the M12 eval harness builds one. Word-perfect on our own synthesized speech, which is a far easier case than real recordings. |
 | Dictation accuracy over long sessions | Only short sessions have been driven end to end. |
-| Incremental re-dub | M7. This is the headline number and belongs in the README once it exists. |
+| Diarization outside English | VoxConverse is mostly English broadcast speech. No labelled multi-speaker set in German or Arabic has been measured. |
 | Durable-write cost on Linux | macOS `fsync` is not a device flush; the Linux number would be larger and there is no Linux machine here. |
 | Job throughput under contention | One worker, one job at a time (ADR-015). Concurrency is M11, and measuring contention that cannot happen yet would be inventing a workload. |
 | WebKit rendering and audit | Playwright installs no browser on macOS 12, so the WebKit pass runs only in CI. This machine can prove the audit passes in Chrome and nothing more. |
