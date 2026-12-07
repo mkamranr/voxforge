@@ -166,6 +166,8 @@ class TestDownloads:
     ) -> None:
         assert client.get(f"/v1/books/{book['id']}/export").status_code == 404
         assert client.get(f"/v1/books/{book['id']}/cover").status_code == 404
+        marks = client.get(f"/v1/books/{book['id']}/export/chapters")
+        assert marks.status_code == 404
 
     def test_the_export_and_its_provenance(
         self, client: TestClient, book: dict[str, object], settings: Settings
@@ -174,7 +176,10 @@ class TestDownloads:
         folder = settings.data_dir / "books" / book_id / "export"
         folder.mkdir(parents=True)
         (folder / "x.m4b").write_bytes(b"m4b")
-        (folder / "x.m4b.voxforge.json").write_text("{}", encoding="utf-8")
+        (folder / "x.m4b.voxforge.json").write_text(
+            '{"book": {"chapters": ["One", "Two"], "chapter_starts": [0.0, 61.5]}}',
+            encoding="utf-8",
+        )
         record_export(client.app.state.resources.db, book_id, folder / "x.m4b", "a")  # type: ignore[attr-defined]
 
         export = client.get(f"/v1/books/{book_id}/export")
@@ -182,6 +187,11 @@ class TestDownloads:
         assert export.content == b"m4b"
         assert 'filename="the-hall.m4b"' in export.headers["content-disposition"]
         assert client.get(f"/v1/books/{book_id}/export/provenance").status_code == 200
+        marks = client.get(f"/v1/books/{book_id}/export/chapters")
+        assert marks.json() == [
+            {"title": "One", "start_seconds": 0.0},
+            {"title": "Two", "start_seconds": 61.5},
+        ]
 
     def test_a_path_outside_the_book_is_never_served(
         self, client: TestClient, book: dict[str, object], tmp_path: Path

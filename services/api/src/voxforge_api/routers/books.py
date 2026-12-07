@@ -12,6 +12,7 @@ failed job.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Annotated
 
@@ -24,6 +25,7 @@ from voxforge_api.schemas.books import (
     BookRead,
     BookSummary,
     CastWrite,
+    ChapterMark,
     RenderQueued,
     ScriptWrite,
 )
@@ -255,6 +257,27 @@ def provenance(book_id: str, resources: ResourcesDep) -> FileResponse:
         media_type="application/json",
         filename=f"{slug(record.book.title)}.m4b{manifest.name[len(path.name) :]}",
     )
+
+
+@router.get("/{book_id}/export/chapters", summary="The audiobook's chapter marks")
+def chapter_marks(book_id: str, resources: ResourcesDep) -> list[ChapterMark]:
+    """Where each chapter of the exported file starts, for a player to seek.
+
+    Read from the export's own manifest, so the marks always describe the
+    file that downloads, even after the script has been edited since.
+    """
+    record = _book(resources, book_id)
+    path = _owned(resources, book_id, record.export_path)
+    manifest = manifest_path_for(path)
+    if not manifest.is_file():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no provenance manifest")
+    book = json.loads(manifest.read_text(encoding="utf-8")).get("book", {})
+    titles = book.get("chapters", [])
+    starts = book.get("chapter_starts", [])
+    return [
+        ChapterMark(title=str(title), start_seconds=float(start))
+        for title, start in zip(titles, starts, strict=False)
+    ]
 
 
 @router.get("/{book_id}/cover", summary="The book's cover image")

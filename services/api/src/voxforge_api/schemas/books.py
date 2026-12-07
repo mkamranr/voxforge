@@ -17,6 +17,7 @@ __all__ = [
     "BookRead",
     "BookSummary",
     "CastWrite",
+    "ChapterMark",
     "ChapterRead",
     "RenderQueued",
     "ScriptWrite",
@@ -40,6 +41,13 @@ class ChapterRead(BaseModel):
     title: str
     paragraphs: int
     speakers: list[str]
+
+
+class ChapterMark(BaseModel):
+    """Where a chapter starts in the exported audiobook."""
+
+    title: str
+    start_seconds: float
 
 
 class BookSummary(BaseModel):

@@ -110,10 +110,17 @@ def _manifest(
     )
     document = json.loads(path.read_text(encoding="utf-8"))
     document["cast"] = consents
+    # Where each chapter starts in the file, so a player can seek to it.
+    starts: list[float] = []
+    elapsed = 0
+    for chapter in previous["chapters"]:
+        starts.append(round(elapsed / BOOK_SAMPLE_RATE_HZ, 3))
+        elapsed += int(chapter["frames"])
     document["book"] = {
         "title": previous["title"],
         "author": previous["author"],
         "chapters": [c["title"] for c in previous["chapters"]],
+        "chapter_starts": starts,
     }
     path.write_text(json.dumps(document, indent=2, ensure_ascii=False) + "\n", "utf-8")
     return path

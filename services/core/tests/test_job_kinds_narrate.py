@@ -210,6 +210,9 @@ class TestFirstRender:
         assert manifest["cast"]["ann"]["consent_reference"].startswith("Ann's")
         assert manifest["watermark"]["present"] is True
         assert manifest["book"]["chapters"] == ["The Hall", "The Stair"]
+        starts = manifest["book"]["chapter_starts"]
+        assert starts[0] == 0.0
+        assert 0 < starts[1] < result["duration_seconds"]
 
 
 class TestCover:
