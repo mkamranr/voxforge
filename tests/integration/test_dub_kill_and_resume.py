@@ -36,6 +36,7 @@ pytestmark = pytest.mark.integration
 
 WORKER = Path(__file__).resolve().parent / "slow_dub_worker.py"
 SYNTHESIZE = dub.STAGE_NAMES.index("synthesize")
+DIARIZE = dub.STAGE_NAMES.index("diarize")
 
 
 @pytest.fixture
@@ -53,10 +54,10 @@ def store(data_dir: Path) -> JobStore:
     return JobStore(engine)
 
 
-def _start(data_dir: Path) -> subprocess.Popen[str]:
+def _start(data_dir: Path, **env: str) -> subprocess.Popen[str]:
     process = subprocess.Popen(  # noqa: S603
         [sys.executable, str(WORKER)],
-        env={**os.environ, "VOXFORGE_DATA_DIR": str(data_dir)},
+        env={**os.environ, "VOXFORGE_DATA_DIR": str(data_dir), **env},
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -82,7 +83,7 @@ def _lines(path: Path) -> list[str]:
     return [line for line in path.read_text(encoding="utf-8").splitlines() if line]
 
 
-def _queue(store: JobStore, tmp_path: Path) -> tuple[str, str]:
+def _queue(store: JobStore, tmp_path: Path, speakers: int | str = 1) -> tuple[str, str]:
     source = tmp_path / "talk.mp4"
     source.write_bytes(b"\0" * 256)
     with session_scope(store.engine) as session:
@@ -103,7 +104,7 @@ def _queue(store: JobStore, tmp_path: Path) -> tuple[str, str]:
             source=source,
             target_language="en",
             voice_profile_id=profile_id,
-            speakers=1,
+            speakers=speakers,
         ),
     )
     return dub_id, job_id
@@ -171,3 +172,45 @@ def test_a_kill_inside_stage_7_costs_at_most_one_line(
     distinct = set(renders)
     assert len(distinct) == line_count
     assert len(renders) - len(distinct) <= 1, f"lines re-rendered: {renders}"
+
+
+def test_a_kill_inside_diarize_resumes_at_diarize(
+    tmp_path: Path, data_dir: Path, store: JobStore
+) -> None:
+    """M8: G3 holds for the new stage. Transcription is not paid for twice."""
+    dub_id, job_id = _queue(store, tmp_path, speakers="auto")
+
+    first = _start(data_dir, VOXFORGE_DIARIZE_SLEEP="60")
+    try:
+        deadline = time.monotonic() + 60
+        while not _lines(data_dir / "diarize.log"):
+            if time.monotonic() > deadline:
+                pytest.fail("the diarizer was never called")
+            time.sleep(0.05)
+        first.kill()
+        first.wait(timeout=10)
+    finally:
+        _close(first)
+
+    assert recover_abandoned(store.engine, is_alive=lambda _pid: False) == [job_id]
+    requeued = store.get(job_id)
+    assert requeued is not None
+    assert all(s.state is StageState.SUCCEEDED for s in requeued.stages[:DIARIZE])
+    assert requeued.stages[DIARIZE].state is not StageState.SUCCEEDED
+
+    second = _start(data_dir)
+    try:
+        second.wait(timeout=120)
+    finally:
+        _close(second)
+
+    finished = store.get(job_id)
+    assert finished is not None
+    assert finished.state is JobState.SUCCEEDED, finished.error
+    assert len(_lines(data_dir / "asr.log")) == 1, "transcription ran again"
+    assert len(_lines(data_dir / "diarize.log")) == 2
+    with session_scope(store.engine) as session:
+        project = session.get(Dub, dub_id)
+        assert project is not None
+        speakers = {segment.speaker for segment in project.segments}
+    assert speakers == {"speaker-1", "speaker-2"}

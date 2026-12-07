@@ -25,6 +25,7 @@ from voxforge_core.config import Settings
 from voxforge_core.db.base import Base, create_database_engine, session_scope
 from voxforge_core.db.jobs import Base as JobsBase
 from voxforge_core.db.models import VoiceProfile
+from voxforge_core.dubbing.speakers import Turn
 from voxforge_core.jobs.definitions import JobRegistry
 from voxforge_core.jobs.kinds import dub
 from voxforge_core.jobs.store import JobStore
@@ -167,6 +168,32 @@ class SlowSynthesis:
         return AudioBuffer(noise.astype(np.float32), 22_050)
 
 
+class SlowDiarizer:
+    """Logs each call, then sleeps as long as the test asks (M8's kill window).
+
+    Two speakers alternate line by line, each turn covering one line's slot,
+    so every turn is over the 2 s floor and both speakers survive labelling.
+    """
+
+    def __init__(self, log: Path) -> None:
+        """Log to ``log``; sleep for ``VOXFORGE_DIARIZE_SLEEP`` seconds."""
+        self.log = log
+        self.sleep_s = float(os.environ.get("VOXFORGE_DIARIZE_SLEEP", "0"))
+
+    def problem(self) -> str | None:
+        return None
+
+    def diarize(
+        self, _audio: Path, *, duration_s: float, speakers: int | None
+    ) -> list[Turn]:
+        _append(self.log, f"{duration_s} {speakers}")
+        time.sleep(self.sleep_s)
+        return [
+            Turn(i * SPACING_S, (i + 1) * SPACING_S, str(10 + i % 2))
+            for i in range(LINES)
+        ]
+
+
 def main() -> int:
     settings = Settings(_env_file=None, data_dir=Path(os.environ["VOXFORGE_DATA_DIR"]))
     settings.ensure_data_dirs()
@@ -183,6 +210,7 @@ def main() -> int:
                 db=engine,
                 translator=EchoTranslator(),
                 synthesis=SlowSynthesis(settings, settings.data_dir / "renders.log"),  # type: ignore[arg-type]
+                diarizer=SlowDiarizer(settings.data_dir / "diarize.log"),  # type: ignore[arg-type]
             )
         )
     )
