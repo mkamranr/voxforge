@@ -16,6 +16,7 @@ from alembic import context
 # Imported for the side effect of registering the tables on Base.metadata.
 # Every model module has to appear here: one left out is a table autogenerate
 # cannot see, which it reports as a table to be *dropped*.
+import voxforge_core.db.agents
 import voxforge_core.db.jobs
 import voxforge_core.db.models  # noqa: F401
 from voxforge_core.config import get_settings

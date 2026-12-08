@@ -22,8 +22,9 @@ or as a URL.
 
 ### The SDK and the transports
 
-The official `mcp` Python SDK (MIT), pinned in `uv.lock`. One `FastMCP` server
-is built in `voxforge_api.mcp` and served two ways:
+The official `mcp` Python SDK (MIT), pinned at 2.3.0. One `MCPServer` (the
+2.x name for what 1.x called `FastMCP`) is built in `voxforge_api.mcp` and
+served two ways:
 
 - **Streamable HTTP at `/mcp`**, mounted in the FastAPI app, so it shares the
   port, the services and the access model (ADR-029).
@@ -72,6 +73,11 @@ with the backend's port, or a host listed in `VOXFORGE_MCP_ALLOWED_HOSTS`. A
 web page that rebinds its own domain to 127.0.0.1 therefore cannot drive the
 tools from the user's browser. The SDK's transport security settings do the
 check.
+
+The allowlist applies on loopback. Exposed, every `/mcp` request already
+needs the API key, which a rebinding page cannot know, and the names LAN
+clients use for the host are not knowable in advance, so the key does the
+work there. `Origin` is checked alongside `Host` on loopback.
 
 ### Authentication
 

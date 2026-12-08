@@ -7,6 +7,8 @@ license = { text = "AGPL-3.0-or-later" }
 requires-python = ">=3.11,<3.13"
 dependencies = [
     "voxforge-core",
+    # `voxforge mcp`: the SDK's stdio and Streamable HTTP transports (ADR-028).
+    "mcp==2.3.0",
 ]
 
 [project.scripts]

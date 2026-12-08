@@ -14,14 +14,17 @@ import sys
 from voxforge_cli import __version__
 from voxforge_cli.commands import (
     Context,
+    add_agent_parsers,
     add_book_parsers,
     add_serve_parsers,
+    cmd_agents,
     cmd_batch,
     cmd_books,
     cmd_detect,
     cmd_dub,
     cmd_dubs,
     cmd_jobs,
+    cmd_mcp,
     cmd_models,
     cmd_narrate,
     cmd_say,
@@ -227,6 +230,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     add_book_parsers(commands)
     add_serve_parsers(commands)
+    add_agent_parsers(commands)
     return parser
 
 
@@ -253,6 +257,8 @@ def main(argv: list[str] | None = None) -> int:
         "books": cmd_books,
         "batch": cmd_batch,
         "serve": cmd_serve,
+        "agents": cmd_agents,
+        "mcp": cmd_mcp,
     }
 
     handler = handlers.get(args.command)

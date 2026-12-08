@@ -181,7 +181,16 @@ class Settings(BaseSettings):
         ),
     )
 
-    @field_validator("allowed_origins", mode="before")
+    mcp_allowed_hosts: Annotated[tuple[str, ...], NoDecode] = Field(
+        default=(),
+        description=(
+            "Host headers /mcp accepts besides loopback with this port, "
+            "comma-separated host:port (ADR-028). The check is against DNS "
+            "rebinding, on loopback only; exposed, the API key does it."
+        ),
+    )
+
+    @field_validator("allowed_origins", "mcp_allowed_hosts", mode="before")
     @classmethod
     def _split_origins(cls, value: object) -> object:
         if isinstance(value, str):

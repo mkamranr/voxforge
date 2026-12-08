@@ -14,6 +14,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from voxforge_api.access import Sharing, gate
 from voxforge_api.dependencies import AppResources
+from voxforge_api.mcp import build_server
+from voxforge_api.mcp import install as install_mcp
 from voxforge_api.middleware import trace_requests
 from voxforge_api.openai_compat import (
     OpenAIError,
@@ -21,6 +23,7 @@ from voxforge_api.openai_compat import (
     handle_validation_error,
 )
 from voxforge_api.routers import (
+    agents,
     batches,
     books,
     cleanup,
@@ -273,5 +276,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(batches.router)
     app.include_router(sharing.router)
     app.include_router(openai_audio.router)
+    app.include_router(agents.router)
+    # Streamable HTTP at /mcp, gated like an administration route (ADR-028).
+    app.state.mcp = build_server(lambda: app.state.resources)
+    install_mcp(app, app.state.mcp, settings)
 
     return app
