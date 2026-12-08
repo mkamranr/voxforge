@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import os
 import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -35,6 +34,7 @@ from voxforge_core import Settings, get_settings
 from voxforge_core.jobs.maintenance import prune_events, recover_abandoned
 from voxforge_core.jobs.store import JobStore
 from voxforge_core.jobs.supervisor import WorkerProcess, WorkerStartError
+from voxforge_core.processes import worker_alive
 from voxforge_core.runtime import build_engine_services
 from voxforge_core.telemetry import (
     JobStoreCollector,
@@ -170,13 +170,7 @@ def _process_exists(pid: int) -> bool:
     error -- requeueing a job whose worker is alive -- is two workers rendering
     the same thing.
     """
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:  # pragma: no cover - exists, owned by someone else
-        return True
-    return True
+    return worker_alive(pid)
 
 
 def _start_worker(settings: Settings) -> WorkerProcess | None:

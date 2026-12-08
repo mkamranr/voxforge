@@ -39,4 +39,21 @@ export async function visit(
   // overlay lives outside the shell and has only its banner.
   const landmark = path === "/dictate" ? page.getByRole("banner") : page.getByRole("main");
   await landmark.first().waitFor();
+  // Colours are only worth measuring once the requested theme is on the page.
+  if (theme !== "system") {
+    await page.locator(`html[data-theme="${theme}"]`).waitFor({ state: "attached" });
+  }
+  // And once a frame has been drawn: axe finds backgrounds by hit-testing,
+  // and WebKit under load can answer before the first frame with nothing
+  // behind the text, which axe reads as white.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            resolve();
+          });
+        });
+      }),
+  );
 }

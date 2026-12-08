@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import json
 import os
-import signal
 import subprocess
 import sys
 import time
@@ -120,7 +119,7 @@ def test_a_killed_worker_resumes_without_redoing_finished_work(
     first = start_worker(data_dir)
     try:
         done_before = wait_for_items(store, job_id, 2)
-        os.kill(first.pid, signal.SIGKILL)
+        first.kill()  # SIGKILL on POSIX, TerminateProcess on Windows
         first.wait(timeout=10)
     finally:
         if first.poll() is None:  # pragma: no cover - only on an early failure
@@ -190,7 +189,7 @@ def test_at_most_one_item_of_work_is_lost(data_dir: Path, store: JobStore) -> No
     worker = start_worker(data_dir)
     try:
         wait_for_items(store, job_id, 3)
-        os.kill(worker.pid, signal.SIGKILL)
+        worker.kill()  # SIGKILL on POSIX, TerminateProcess on Windows
         worker.wait(timeout=10)
     finally:
         if worker.poll() is None:  # pragma: no cover
@@ -226,7 +225,7 @@ def test_the_worker_recorded_its_progress_durably(
     worker = start_worker(data_dir)
     try:
         wait_for_items(store, job_id, 2)
-        os.kill(worker.pid, signal.SIGKILL)
+        worker.kill()  # SIGKILL on POSIX, TerminateProcess on Windows
         worker.wait(timeout=10)
     finally:
         if worker.poll() is None:  # pragma: no cover

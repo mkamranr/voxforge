@@ -69,7 +69,7 @@ class TestProbeCommand:
         assert "-show_format" in command
 
     def test_runs_the_configured_ffprobe(self) -> None:
-        assert probe_command(SOURCE, TOOLS)[0] == "/opt/ffprobe"
+        assert probe_command(SOURCE, TOOLS)[0] == str(TOOLS.ffprobe)
 
     def test_the_source_is_the_last_argument(self) -> None:
         assert probe_command(SOURCE, TOOLS)[-1] == str(SOURCE)
@@ -81,7 +81,8 @@ class TestProbeCommand:
         protect it.
         """
         spaced = Path("/videos/my holiday film.mp4")
-        assert probe_command(spaced, TOOLS)[-1] == "/videos/my holiday film.mp4"
+        assert probe_command(spaced, TOOLS)[-1] == str(spaced)
+        assert "my holiday film.mp4" in probe_command(spaced, TOOLS)[-1]
 
 
 class TestDemuxCommand:
@@ -122,7 +123,7 @@ class TestDemuxCommand:
         assert command[-1] == str(DEST)
 
     def test_runs_the_configured_ffmpeg(self) -> None:
-        assert demux_command(SOURCE, DEST, TOOLS)[0] == "/opt/ffmpeg"
+        assert demux_command(SOURCE, DEST, TOOLS)[0] == str(TOOLS.ffmpeg)
 
 
 class TestRunProbe:

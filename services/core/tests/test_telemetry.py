@@ -69,12 +69,16 @@ def test_no_otlp_exporter_is_installed() -> None:
 
 def test_the_exporter_check_script_exists_and_passes() -> None:
     """The guarantee is enforced, not just asserted in a document."""
+    import shutil
     import subprocess
 
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("no bash on this machine")
     script = REPO_ROOT / "scripts" / "check-no-exporter.sh"
     assert script.is_file()
     result = subprocess.run(  # noqa: S603
-        ["/bin/bash", str(script)], capture_output=True, text=True, check=False
+        [bash, script.as_posix()], capture_output=True, text=True, check=False
     )
     assert result.returncode == 0, result.stdout + result.stderr
 
