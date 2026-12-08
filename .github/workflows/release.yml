@@ -2,8 +2,8 @@ name: Release
 
 # Publishes the images to GHCR (ADR-018), on a version tag and only then.
 #
-# On a branch that touches the release machinery, the same workflow is a dry
-# run: every image is built on both architectures, natively, and nothing is
+# On a branch that touches the release machinery, or run by hand, the same
+# workflow is a dry run: every image is built on both architectures, natively, and nothing is
 # pushed; the stack is started from the release compose file, which has no
 # build sections, against the images built here; and the merge job runs as far
 # as printing the manifest lists it would create.
@@ -22,6 +22,8 @@ on:
       - compose.yaml
       - apps/desktop/src-tauri/resources/compose.yaml
       - scripts/release-compose.py
+  # A dry run on demand, from any branch: only a v* tag publishes.
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
