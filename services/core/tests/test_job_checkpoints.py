@@ -7,6 +7,7 @@ The file half of ADR-016's write-then-mark invariant. The database half is free
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -152,6 +153,9 @@ def test_text_is_written_as_utf8(tmp_path: Path) -> None:
     assert target.read_bytes() == "مرحبا".encode()
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="Windows has ACLs, not POSIX mode bits"
+)
 def test_the_file_is_not_world_writable(tmp_path: Path) -> None:
     """Takes can carry someone's voice. Default to the narrower mode."""
     target = tmp_path / "take.wav"

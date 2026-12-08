@@ -21,6 +21,7 @@ from voxforge_api.parent_watch import (
     wait_for_parent_exit,
     watch_parent_via_stdin,
 )
+from voxforge_core.processes import pid_exists
 
 
 def test_disabled_when_the_flag_is_absent() -> None:
@@ -104,6 +105,17 @@ def test_the_exit_action_does_not_fire_while_the_parent_lives() -> None:
         stream.close()
 
 
+def _kill(pid: int) -> None:
+    if sys.platform == "win32":
+        subprocess.run(  # noqa: S603
+            ["taskkill", "/F", "/PID", str(pid)],  # noqa: S607
+            capture_output=True,
+            check=False,
+        )
+    else:
+        os.kill(pid, 9)
+
+
 @pytest.mark.integration
 def test_a_real_child_dies_when_its_parent_is_sigkilled() -> None:
     """End-to-end, with SIGKILL -- the case where no cleanup code runs at all.
@@ -144,7 +156,7 @@ def test_a_real_child_dies_when_its_parent_is_sigkilled() -> None:
         backend_pid = int(shell.stdout.readline().strip())
 
         # The backend is alive, and it is a grandchild -- not our child.
-        os.kill(backend_pid, 0)
+        assert pid_exists(backend_pid)
 
         shell.kill()  # SIGKILL: no destructors, no handlers, nothing.
         shell.wait(timeout=10)
@@ -153,14 +165,12 @@ def test_a_real_child_dies_when_its_parent_is_sigkilled() -> None:
     step = 0.1
     waited = 0.0
     while waited < deadline:
-        try:
-            os.kill(backend_pid, 0)
-        except (ProcessLookupError, PermissionError):
+        if not pid_exists(backend_pid):
             return  # Gone. This is the guarantee.
         threading.Event().wait(step)
         waited += step
 
-    os.kill(backend_pid, 9)  # Do not leak it out of the test run.
+    _kill(backend_pid)  # Do not leak it out of the test run.
     pytest.fail(
         f"backend pid {backend_pid} survived its parent being SIGKILLed; "
         "spec section 9 requires it to exit"

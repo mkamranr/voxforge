@@ -19,7 +19,7 @@ jobs:
   hygiene:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: bash scripts/check-file-size.sh
       - run: bash scripts/check-css.sh
       - run: bash scripts/check-no-exporter.sh
@@ -27,9 +27,9 @@ jobs:
   web:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -43,18 +43,25 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macos-13 is x86_64 and macos-14 is arm64. Both are in the matrix
-        # deliberately: gap G7 makes Intel macOS a supported tier, and it is
-        # also the architecture this project is developed on.
-        os: [ubuntu-latest, macos-13, macos-14, windows-latest]
+        # macos-15-intel is x86_64 and macos-15 is arm64. Both are in the
+        # matrix deliberately: gap G7 makes Intel macOS a supported tier, and
+        # it is also the architecture this project is developed on. (GitHub
+        # retired macos-13 and macos-14, which these replace.)
+        os: [ubuntu-latest, macos-15-intel, macos-15, windows-latest]
         python: ["3.11", "3.12"]
     runs-on: ${{ matrix.os }}
+    # For every uv command in the job, not only the sync: `uv run` otherwise
+    # follows .python-version, and the 3.12 jobs quietly tested 3.11. Managed
+    # only, so a runner's system Python is never picked (ADR-003).
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+      UV_PYTHON_PREFERENCE: only-managed
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
-      - run: uv sync --python ${{ matrix.python }}
+      - run: uv sync
       - run: uv run ruff format --check .
       - run: uv run ruff check .
       - run: uv run mypy services/api/src services/core/src services/worker/src cli/src services/engines/gateway/src
@@ -66,8 +73,8 @@ jobs:
   containers:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
       - run: uv sync
@@ -80,17 +87,19 @@ jobs:
       - run: uv run pytest tests/integration/test_containers.py -v
         env:
           VOXFORGE_DOCKER_TESTS: "1"
+      # The test writes the stack's logs before tearing it down; by this step
+      # `docker compose logs` would have nothing left to read.
       - if: failure()
-        run: docker compose -p voxforge-it logs --no-color --tail 200
+        run: tail -n 400 container-logs.txt || true
 
   # Gap G9: axe on every route, in both themes and both writing directions,
   # plus the keyboard and layout behaviour that jsdom cannot express.
   e2e:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -105,7 +114,7 @@ jobs:
 
       - run: pnpm --filter @voxforge/web exec playwright test
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: failure()
         with:
           name: playwright-report
@@ -116,10 +125,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-13, macos-14, windows-latest]
+        os: [ubuntu-22.04, macos-15-intel, macos-15, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # WebKitGTK is the weakest and least consistent of the three WebViews
       # (ADR-002), which is exactly why Linux is not optional here.
@@ -128,7 +137,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev \
+            libwebkit2gtk-4.1-dev librsvg2-dev \
             patchelf build-essential curl wget file libxdo-dev \
             libssl-dev libayatana-appindicator3-dev
 
@@ -139,8 +148,8 @@ jobs:
         with:
           workspaces: ". -> target"
 
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
           cache: pnpm

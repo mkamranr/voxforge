@@ -15,19 +15,13 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import socket
 import subprocess
-import time
-import urllib.error
-import urllib.request
-from collections.abc import Callable, Iterator
-from pathlib import Path
+from collections.abc import Iterator
 from typing import Any
 
 import pytest
+from compose_stack import PROJECT, ROOT, Stack, _free_port, wait_until
 
-ROOT = Path(__file__).resolve().parents[2]
-PROJECT = "voxforge-it"
 #: Every engine service in compose.yaml. Listed rather than derived, so a new
 #: engine is a deliberate addition to what these tests hold to the boundary.
 ENGINE_SERVICES = ("engine-piper", "engine-whisper", "engine-opusmt", "engine-diarize")
@@ -57,89 +51,6 @@ _KILL_GATEWAY = (
 )
 
 
-def _free_port() -> int:
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return int(probe.getsockname()[1])
-
-
-class Stack:
-    """A running compose project and the means to poke it."""
-
-    def __init__(self, port: int, media: Path) -> None:
-        """Address the stack on ``port``, with ``media`` as the host folder."""
-        self.port = port
-        self.env = {
-            **os.environ,
-            "VOXFORGE_PORT": str(port),
-            "VOXFORGE_MEDIA_DIR": str(media),
-        }
-
-    def compose(self, *args: str, check: bool = True, timeout: float = 900) -> str:
-        result = subprocess.run(  # noqa: S603
-            ["docker", "compose", "-p", PROJECT, *args],  # noqa: S607
-            cwd=ROOT,
-            env=self.env,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
-        )
-        if check and result.returncode != 0:
-            raise AssertionError(
-                f"docker compose {' '.join(args)} failed:\n{result.stderr}"
-            )
-        return result.stdout
-
-    def run(self, service: str, *argv: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(  # noqa: S603
-            ["docker", "compose", "-p", PROJECT, "exec", "-T", service, *argv],  # noqa: S607
-            cwd=ROOT,
-            env=self.env,
-            capture_output=True,
-            text=True,
-            timeout=600,
-            check=False,
-        )
-
-    def http(self, method: str, path: str, body: object | None = None) -> Any:
-        data = None if body is None else json.dumps(body).encode()
-        request = urllib.request.Request(
-            f"http://127.0.0.1:{self.port}{path}",
-            data=data,
-            method=method,
-            headers={"Content-Type": "application/json"},
-        )
-        with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
-            return json.loads(response.read() or b"null")
-
-    def fetch(self, path: str) -> bytes:
-        url = f"http://127.0.0.1:{self.port}{path}"
-        with urllib.request.urlopen(url, timeout=60) as response:
-            return bytes(response.read())
-
-    def healthy(self) -> bool:
-        try:
-            self.http("GET", "/healthz")
-        except (urllib.error.URLError, ConnectionError, OSError):
-            return False
-        return True
-
-    def health_of(self, service: str) -> str:
-        raw = self.compose("ps", "--format", "json", service)
-        rows = [json.loads(line) for line in raw.splitlines() if line.strip()]
-        return str(rows[0].get("Health", "")) if rows else ""
-
-
-def wait_until(predicate: Callable[[], bool], timeout: float = 120.0) -> bool:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if predicate():
-            return True
-        time.sleep(1.0)
-    return False
-
-
 @pytest.fixture(scope="module")
 def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
     media = tmp_path_factory.mktemp("media")
@@ -149,6 +60,9 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
         assert wait_until(running.healthy), "api never answered /healthz"
         yield running
     finally:
+        # Kept for CI to print on failure: after `down` there is nothing to read.
+        logs = running.compose("logs", "--no-color", "--timestamps", check=False)
+        (ROOT / "container-logs.txt").write_text(logs, encoding="utf-8")
         running.compose("down", "-v", "--remove-orphans", check=False)
 
 
@@ -162,8 +76,7 @@ class TestBoundary:
 
     @pytest.mark.parametrize("engine", ENGINE_SERVICES)
     def test_engines_publish_nothing(self, stack: Stack, engine: str) -> None:
-        result = stack.compose("port", engine, "7700", check=False)
-        assert result.strip() in {"", ":0"}
+        assert stack.published_ports(engine) == []
 
     @pytest.mark.parametrize("engine", ENGINE_SERVICES)
     def test_engines_have_no_route_out(self, stack: Stack, engine: str) -> None:
@@ -199,7 +112,8 @@ class TestWorkloads:
     """Real engines, real weights. Downloads roughly 200 MB once per run."""
 
     @pytest.fixture(scope="class")
-    def voice(self, stack: Stack) -> str:
+    @classmethod
+    def voice(cls, stack: Stack) -> str:
         for engine, key in (("piper", "en_US-lessac-medium"), ("whisper", "tiny.en")):
             installed = stack.run("api", "voxforge", "models", "install", engine, key)
             assert installed.returncode == 0, installed.stderr
@@ -274,12 +188,14 @@ class TestDubbing:
     """
 
     @pytest.fixture(scope="class")
-    def clip(self, stack: Stack) -> str:
+    @classmethod
+    def clip(cls, stack: Stack) -> str:
         """English speech in an mpeg4 video, made inside the api container."""
         for engine, key in (
             ("piper", "en_US-lessac-medium"),
             ("piper", "de_DE-thorsten-medium"),
-            ("whisper", "tiny.en"),
+            # Dubs transcribe with Whisper base; there is no per-dub choice.
+            ("whisper", "base"),
             ("opusmt", "en-de"),
             # The dub below detects its speakers, as every dub does by default.
             ("diarize", "pyannote-seg3-campplus"),
@@ -318,7 +234,8 @@ class TestDubbing:
         return source
 
     @pytest.fixture(scope="class")
-    def thorsten(self, stack: Stack, clip: str) -> str:
+    @classmethod
+    def thorsten(cls, stack: Stack, clip: str) -> str:
         profile = stack.http(
             "POST",
             "/v1/voices",
@@ -332,7 +249,9 @@ class TestDubbing:
         )
         return str(profile["id"])
 
-    def _dub(self, stack: Stack, clip: str, voice: str) -> dict[str, Any]:
+    def _dub(
+        self, stack: Stack, clip: str, voice: str, *, inside: bool = False
+    ) -> dict[str, Any]:
         created = stack.http(
             "POST",
             "/v1/dubs",
@@ -342,14 +261,16 @@ class TestDubbing:
                 "source_language": "en",
                 "voice_profile_id": voice,
             },
+            inside=inside,
         )
 
         def finished() -> bool:
-            state = stack.http("GET", f"/v1/jobs/{created['job_id']}")["state"]
+            job = stack.http("GET", f"/v1/jobs/{created['job_id']}", inside=inside)
+            state = job["state"]
             return state in {"succeeded", "failed", "cancelled"}
 
         assert wait_until(finished, timeout=900)
-        job = stack.http("GET", f"/v1/jobs/{created['job_id']}")
+        job = stack.http("GET", f"/v1/jobs/{created['job_id']}", inside=inside)
         assert job["state"] == "succeeded", job.get("error")
         return dict(created)
 
@@ -368,24 +289,38 @@ class TestDubbing:
         assert provenance["watermark"]["present"] is True
         assert provenance["generator"]["voice"] == "de_DE-thorsten-medium"
 
-    def test_the_same_dub_offline_is_byte_identical(
+    def test_the_same_dub_offline_says_the_same_thing(
         self, stack: Stack, clip: str, thorsten: str
     ) -> None:
-        """Spec §9: with models installed, nothing in a dub needs the network."""
-        online = stack.fetch(
-            f"/v1/dubs/{self._dub(stack, clip, thorsten)['id']}/output"
-        )
+        """Spec §9: with models installed, nothing in a dub needs the network.
+
+        Not byte-identical audio: Piper samples noise, so two syntheses of one
+        sentence differ. Transcription and translation are deterministic, so
+        the subtitles must match exactly, and the offline output must be a
+        real, watermarked video.
+        """
+        online_id = self._dub(stack, clip, thorsten)["id"]
+        online = stack.fetch(f"/v1/dubs/{online_id}/subtitles")
         egress, api = f"{PROJECT}_egress", f"{PROJECT}-api-1"
         subprocess.run(  # noqa: S603
             ["docker", "network", "disconnect", egress, api],  # noqa: S607
             check=True,
         )
         try:
-            offline_id = self._dub(stack, clip, thorsten)["id"]
-            offline = stack.fetch(f"/v1/dubs/{offline_id}/output")
+            # Over the container's loopback: the published port went with the
+            # network.
+            offline_id = self._dub(stack, clip, thorsten, inside=True)["id"]
+            base = f"/v1/dubs/{offline_id}"
+            offline = stack.fetch(f"{base}/subtitles", inside=True)
+            video = stack.fetch(f"{base}/output", inside=True)
+            provenance = json.loads(
+                stack.fetch(f"{base}/output/provenance", inside=True)
+            )
         finally:
             subprocess.run(  # noqa: S603
                 ["docker", "network", "connect", egress, api],  # noqa: S607
                 check=False,
             )
         assert offline == online
+        assert video[4:8] == b"ftyp", "not an MP4"
+        assert provenance["watermark"]["present"] is True
