@@ -8,9 +8,11 @@ import { Panel } from "@/ui/Panel";
 import { Table, type TableColumn } from "@/ui/Table";
 
 import styles from "./Settings.module.css";
+import { AgentsPanel } from "./settings/AgentsPanel";
+import { SharingPanel } from "./settings/SharingPanel";
 
 /**
- * Models, disk usage, and the watermark detector.
+ * Models, disk usage, sharing, agent voices, and the watermark detector.
  *
  * The detector lives here rather than on a route of its own because spec §6.3
  * asks for it to be available, not prominent -- someone checking a file has
@@ -80,6 +82,8 @@ export function Settings(): React.JSX.Element {
         </div>
       </Panel>
 
+      <SharingPanel />
+      <AgentsPanel />
       <DetectorPanel />
     </div>
   );

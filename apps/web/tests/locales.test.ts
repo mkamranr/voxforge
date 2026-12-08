@@ -56,6 +56,7 @@ const MAY_MATCH_ENGLISH: Record<string, string> = {
   "voices.name": "'Name' is identical in German",
   "synthesize.text": "'Text' is identical in German",
   "settings.model": "'Modell' differs, but 'Model' as a column header does not",
+  "agents.name": "'Agent' is identical in German",
 };
 
 describe("every locale is declared", () => {

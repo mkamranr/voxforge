@@ -32,3 +32,9 @@
   color: var(--danger-text);
   font-size: var(--text-sm);
 }
+
+.consent {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}

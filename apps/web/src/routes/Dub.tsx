@@ -21,6 +21,7 @@ import { PreviewPlayer, type PreviewHandle } from "./dub/PreviewPlayer";
 import { SegmentRow } from "./dub/SegmentRow";
 import { SpeakersPanel } from "./dub/SpeakersPanel";
 import { speakerNotice } from "./dub/speakerNotice";
+import { ExportProject, OpenProject } from "./projects/ProjectFile";
 
 /** How often a project is re-read while a re-dub is applying an edit. */
 const POLL_MS = 1000;
@@ -167,6 +168,14 @@ export function Dub(): React.JSX.Element {
 
       <div className={styles.layout}>
         <Panel title={t("dub.title")}>
+          <OpenProject
+            onOpened={(opened) => {
+              void dubsApi.list().then((result) => {
+                if (result.ok) setDubs(result.value);
+              });
+              if (opened.kind === "dub") setSelectedId(opened.id);
+            }}
+          />
           {dubs.length === 0 ? (
             <p className={styles.muted}>{t("dub.empty")}</p>
           ) : (
@@ -227,6 +236,7 @@ export function Dub(): React.JSX.Element {
                 >
                   {t("dub.exportDual")}
                 </Button>
+                <ExportProject kind="dub" id={selected.id} />
               </div>
             }
           >
