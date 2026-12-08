@@ -28,7 +28,7 @@ what disproved it both survive.
 | [015](ADR-015-worker-process.md) | Jobs run in a separate worker process | M4 | Cost: the process tree becomes three deep |
 | [016](ADR-016-job-store.md) | Job store, event log, content-addressed checkpoints | M4 | Per-item checkpointing goes past what the spec asks |
 | [017](ADR-017-observability.md) | Observability with no exporter | M4 | An absent transport, not a disabled one |
-| [018](ADR-018-containerised-runtime.md) | Docker containers: one per engine, desktop connects to compose | M5 | Amends 003 and 011. Cost: Docker Desktop as a prerequisite, no MPS |
+| [018](ADR-018-containerised-runtime.md) | Docker containers: one per engine, desktop connects to compose | M5 | Amends 003 and 011. Cost: Docker Desktop as a prerequisite, no MPS. **Amended (M10):** published to GHCR, amd64 and arm64, signed |
 | [019](ADR-019-machine-translation-engine.md) | Translation is an engine kind; the LLM chain sits on top | M6 | **Amended:** NLLB is CC-BY-NC; Opus-MT, and its licence varies per pair |
 | [020](ADR-020-separation-and-diarization.md) | Demucs for separation, diarization deferred | M6 | **Amended:** separation is opt-in — measured RTF 1.39, the north star does not fit it; diarization moved to M8, and shipped there (ADR-025) |
 | [021](ADR-021-ffmpeg-acquisition.md) | ffmpeg fetched into the model cache, LGPL build | M6 | **Amended:** baked into the api image, hash-verified, since Docker is the runtime |
@@ -37,6 +37,10 @@ what disproved it both survive.
 | [024](ADR-024-direction-notes.md) | Direction notes are compiled once, offline by rules or by the ADR-014 endpoint | M7 | Accepted. `instruct` is stored until M11 |
 | [025](ADR-025-diarization.md) | Diarization on sherpa-onnx: pyannote segmentation, CAM++ embedding, threshold 0.7 | M8 | Accepted. Accuracy outside English is unmeasured |
 | [026](ADR-026-long-form.md) | Long-form: a book is its script, the `@name(note):` dialect, `.m4b` at -18 LUFS, batches | M9 | Accepted. No OCR; EPUB imports best |
+| [027](ADR-027-openai-compatible-api.md) | OpenAI-compatible `/v1/audio/*`: a stated subset, voices never substituted, refusals over silent ignoring | M10 | Accepted |
+| [028](ADR-028-mcp.md) | MCP over Streamable HTTP and stdio, a voice per agent by client name, a Host allowlist | M10 | Accepted. Needs the API key when exposed |
+| [029](ADR-029-access-gates.md) | Access gates: route classes, the API key and the share PIN, exposure chosen by configuration | M10 | Accepted. Exposed mode asks local tools for the key too |
+| [030](ADR-030-voxproj.md) | `.voxproj`: a deterministic zip, lean exports, forward migration, consent that travels unchanged | M10 | Accepted |
 
 ## Writing one
 
