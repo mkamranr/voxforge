@@ -20,7 +20,7 @@ from collections.abc import Iterator
 from typing import Any
 
 import pytest
-from compose_stack import PROJECT, Stack, _free_port, wait_until
+from compose_stack import PROJECT, ROOT, Stack, _free_port, wait_until
 
 #: Every engine service in compose.yaml. Listed rather than derived, so a new
 #: engine is a deliberate addition to what these tests hold to the boundary.
@@ -60,6 +60,9 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
         assert wait_until(running.healthy), "api never answered /healthz"
         yield running
     finally:
+        # Kept for CI to print on failure: after `down` there is nothing to read.
+        logs = running.compose("logs", "--no-color", "--timestamps", check=False)
+        (ROOT / "container-logs.txt").write_text(logs, encoding="utf-8")
         running.compose("down", "-v", "--remove-orphans", check=False)
 
 
@@ -246,7 +249,9 @@ class TestDubbing:
         )
         return str(profile["id"])
 
-    def _dub(self, stack: Stack, clip: str, voice: str) -> dict[str, Any]:
+    def _dub(
+        self, stack: Stack, clip: str, voice: str, *, inside: bool = False
+    ) -> dict[str, Any]:
         created = stack.http(
             "POST",
             "/v1/dubs",
@@ -256,14 +261,16 @@ class TestDubbing:
                 "source_language": "en",
                 "voice_profile_id": voice,
             },
+            inside=inside,
         )
 
         def finished() -> bool:
-            state = stack.http("GET", f"/v1/jobs/{created['job_id']}")["state"]
+            job = stack.http("GET", f"/v1/jobs/{created['job_id']}", inside=inside)
+            state = job["state"]
             return state in {"succeeded", "failed", "cancelled"}
 
         assert wait_until(finished, timeout=900)
-        job = stack.http("GET", f"/v1/jobs/{created['job_id']}")
+        job = stack.http("GET", f"/v1/jobs/{created['job_id']}", inside=inside)
         assert job["state"] == "succeeded", job.get("error")
         return dict(created)
 
@@ -295,8 +302,10 @@ class TestDubbing:
             check=True,
         )
         try:
-            offline_id = self._dub(stack, clip, thorsten)["id"]
-            offline = stack.fetch(f"/v1/dubs/{offline_id}/output")
+            # Over the container's loopback: the published port went with the
+            # network.
+            offline_id = self._dub(stack, clip, thorsten, inside=True)["id"]
+            offline = stack.fetch(f"/v1/dubs/{offline_id}/output", inside=True)
         finally:
             subprocess.run(  # noqa: S603
                 ["docker", "network", "connect", egress, api],  # noqa: S607

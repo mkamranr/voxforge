@@ -87,8 +87,10 @@ jobs:
       - run: uv run pytest tests/integration/test_containers.py -v
         env:
           VOXFORGE_DOCKER_TESTS: "1"
+      # The test writes the stack's logs before tearing it down; by this step
+      # `docker compose logs` would have nothing left to read.
       - if: failure()
-        run: docker compose -p voxforge-it logs --no-color --tail 200
+        run: tail -n 400 container-logs.txt || true
 
   # Gap G9: axe on every route, in both themes and both writing directions,
   # plus the keyboard and layout behaviour that jsdom cannot express.
