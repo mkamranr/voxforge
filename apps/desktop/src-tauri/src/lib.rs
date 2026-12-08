@@ -25,19 +25,48 @@ struct AppState {
     startup: Mutex<Startup>,
     /// The compose file the shell would start, if one was found.
     compose_file: Option<PathBuf>,
+    /// Environment the shell adds to its compose invocations.
+    compose_env: Vec<(String, String)>,
 }
 
-impl Default for AppState {
-    fn default() -> Self {
-        let repo_root = find_repo_root();
+impl AppState {
+    /// Find the compose file, and what starting it needs (ADR-018).
+    fn new(app: &tauri::App) -> Self {
+        let resources = app.path().resource_dir().ok();
+        let bundled = resources.map(|dir| dir.join("compose.yaml"));
+        let checkout = find_repo_root().map(|root| root.join("compose.yaml"));
+        let debug = cfg!(debug_assertions);
+        let candidates = backend::compose_candidates(bundled.clone(), checkout, debug);
+        let overridden = std::env::var(backend::COMPOSE_FILE_ENV).ok();
+        let compose_file = backend::locate_compose_file(overridden.as_deref(), &candidates);
+
+        // The bundled file's media folder would default to the install
+        // directory, which may be read-only; use the shell's own instead.
+        let mut compose_env = Vec::new();
+        let starts_bundled = compose_file.is_some() && compose_file == bundled;
+        if starts_bundled && std::env::var_os(backend::MEDIA_DIR_ENV).is_none() {
+            if let Some(media) = media_dir(app) {
+                let media = media.to_string_lossy().into_owned();
+                compose_env.push((backend::MEDIA_DIR_ENV.to_owned(), media));
+            }
+        }
+
         Self {
             startup: Mutex::new(Startup::NotChecked),
-            compose_file: backend::locate_compose_file(
-                std::env::var(backend::COMPOSE_FILE_ENV).ok().as_deref(),
-                repo_root.as_deref(),
-            ),
+            compose_file,
+            compose_env,
         }
     }
+}
+
+/// The shell's own folder for media to transcribe, created if need be.
+fn media_dir(app: &tauri::App) -> Option<PathBuf> {
+    let media = app.path().app_local_data_dir().ok()?.join("media");
+    if let Err(error) = std::fs::create_dir_all(&media) {
+        eprintln!("voxforge: could not create {} ({error})", media.display());
+        return None;
+    }
+    Some(media)
 }
 
 /// The port the UI should talk to.
@@ -87,9 +116,8 @@ fn lock<T>(slot: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// Walk up from the working directory to find the repository root.
 ///
-/// Its `compose.yaml` is what the shell starts. Until M10 publishes images,
-/// compose builds them from the repository, so there is nothing to start
-/// without one -- `VOXFORGE_COMPOSE_FILE` can point elsewhere.
+/// Its `compose.yaml` builds the images from source: what a debug build
+/// starts, and what a packaged app falls back to without a bundled file.
 fn find_repo_root() -> Option<PathBuf> {
     let mut dir = std::env::current_dir().ok()?;
     loop {
@@ -109,7 +137,6 @@ fn find_repo_root() -> Option<PathBuf> {
 /// Panics if Tauri cannot initialise, which is unrecoverable.
 pub fn run() {
     tauri::Builder::default()
-        .manage(AppState::default())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _shortcut, event| {
@@ -130,6 +157,7 @@ pub fn run() {
             hide_dictation
         ])
         .setup(|app| {
+            app.manage(AppState::new(app));
             let port = resolve_port(std::env::var("VOXFORGE_PORT").ok().as_deref());
 
             // Off the main thread: a first `compose up` builds images, which
@@ -138,7 +166,8 @@ pub fn run() {
             std::thread::spawn(move || {
                 let state = handle.state::<AppState>();
                 let compose_file = state.compose_file.as_deref();
-                let outcome = backend::ensure_backend(port, compose_file, |progress| {
+                let env = &state.compose_env;
+                let outcome = backend::ensure_backend(port, compose_file, env, |progress| {
                     *lock(&state.startup) = progress;
                 });
                 if let Startup::Failed(reason) = &outcome {
@@ -179,7 +208,8 @@ pub fn run() {
             let started = matches!(*lock(&state.startup), Startup::Started);
             if let (true, Some(file)) = (started, state.compose_file.as_deref()) {
                 let port = resolve_port(std::env::var("VOXFORGE_PORT").ok().as_deref());
-                if let Err(error) = backend::compose_stop(file, port).run() {
+                let env = &state.compose_env;
+                if let Err(error) = backend::compose_stop(file, port).with_envs(env).run() {
                     eprintln!("voxforge: could not stop the backend: {error}");
                 }
             }
@@ -219,10 +249,13 @@ mod tests {
 
     #[test]
     fn the_repository_compose_file_is_what_the_shell_starts() {
-        // ADR-018: with no override, the shell starts the stack defined at the
-        // repository root.
+        // ADR-018: a debug build with no override starts the stack defined
+        // at the repository root, even when a bundled file exists.
         let root = find_repo_root().expect("repository root should be found");
-        let found = backend::locate_compose_file(None, Some(&root));
+        let bundled = root.join("apps/desktop/src-tauri/resources/compose.yaml");
+        let checkout = root.join("compose.yaml");
+        let candidates = backend::compose_candidates(Some(bundled), Some(checkout), true);
+        let found = backend::locate_compose_file(None, &candidates);
         assert_eq!(found, Some(root.join("compose.yaml")));
     }
 }

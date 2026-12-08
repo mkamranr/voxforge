@@ -28,6 +28,11 @@ pub const LOOPBACK_HOST: &str = "127.0.0.1";
 /// Overrides where the compose file is looked for.
 pub const COMPOSE_FILE_ENV: &str = "VOXFORGE_COMPOSE_FILE";
 
+/// The host folder mounted read-only at `/media` for transcription. The
+/// bundled compose file's default, `./media`, would sit inside the install,
+/// so the shell points it at its own data directory instead.
+pub const MEDIA_DIR_ENV: &str = "VOXFORGE_MEDIA_DIR";
+
 /// Set to `1` to stop the stack when the main window closes. Off by default:
 /// the stack is shared with the CLI and with a browser on the same machine,
 /// and stopping it out from under them because a window closed is surprising.
@@ -73,20 +78,38 @@ pub fn health_url(port: u16) -> String {
     format!("http://{LOOPBACK_HOST}:{port}/healthz")
 }
 
-/// The compose file to start: the environment override, else the repository's.
+/// The compose file to start: the environment override, else the first
+/// candidate that exists.
 ///
-/// Only an existing file is returned. Until M10 publishes images, compose
-/// builds them from the repository, so a packaged app without a checkout has
-/// nothing it could start -- and reports that rather than a docker error.
+/// Only an existing file is returned, so a packaged app with no bundled file
+/// and no checkout reports that rather than a docker error.
 #[must_use]
-pub fn locate_compose_file(env_value: Option<&str>, repo_root: Option<&Path>) -> Option<PathBuf> {
+pub fn locate_compose_file(env_value: Option<&str>, candidates: &[PathBuf]) -> Option<PathBuf> {
     if let Some(raw) = env_value.map(str::trim).filter(|raw| !raw.is_empty()) {
         let path = PathBuf::from(raw);
         return path.is_file().then_some(path);
     }
-    repo_root
-        .map(|root| root.join("compose.yaml"))
-        .filter(|path| path.is_file())
+    candidates.iter().find(|path| path.is_file()).cloned()
+}
+
+/// Where to look for the compose file, in order (ADR-018).
+///
+/// A packaged app starts the file it bundles, which pulls the published
+/// images of its own version. A debug build prefers the checkout it was built
+/// from, which builds the images from that source: a developer running
+/// `tauri dev` is testing their code, not the last release.
+#[must_use]
+pub fn compose_candidates(
+    bundled: Option<PathBuf>,
+    checkout: Option<PathBuf>,
+    checkout_first: bool,
+) -> Vec<PathBuf> {
+    let ordered = if checkout_first {
+        [checkout, bundled]
+    } else {
+        [bundled, checkout]
+    };
+    ordered.into_iter().flatten().collect()
 }
 
 /// Whether an HTTP status line reports success.
@@ -143,7 +166,12 @@ fn tail(bytes: &[u8]) -> String {
 /// `report` is told when starting begins, so the UI can say "starting" rather
 /// than "unreachable" while it waits.
 #[must_use]
-pub fn ensure_backend(port: u16, compose_file: Option<&Path>, report: impl Fn(Startup)) -> Startup {
+pub fn ensure_backend(
+    port: u16,
+    compose_file: Option<&Path>,
+    env: &[(String, String)],
+    report: impl Fn(Startup),
+) -> Startup {
     if backend_is_up(port, Duration::from_secs(1)) {
         return Startup::AlreadyRunning;
     }
@@ -155,7 +183,7 @@ pub fn ensure_backend(port: u16, compose_file: Option<&Path>, report: impl Fn(St
         return problem;
     }
     report(Startup::Starting);
-    match compose_up(file, port).run() {
+    match compose_up(file, port).with_envs(env).run() {
         Ok(output) if output.status.success() => Startup::Started,
         Ok(output) => Startup::Failed(tail(&output.stderr)),
         Err(error) => Startup::Failed(error.to_string()),
@@ -239,11 +267,14 @@ mod tests {
         std::fs::write(&file, "services: {}\n").expect("write");
 
         let env = file.to_string_lossy().into_owned();
-        assert_eq!(locate_compose_file(Some(&env), None), Some(file.clone()));
-        assert_eq!(locate_compose_file(None, Some(&dir)), Some(file.clone()));
-        let missing = dir.join("nope.yaml").to_string_lossy().into_owned();
-        assert_eq!(locate_compose_file(Some(&missing), Some(&dir)), None);
-        assert_eq!(locate_compose_file(Some("  "), Some(&dir)), Some(file));
+        let missing = dir.join("nope.yaml");
+        let found = [missing.clone(), file.clone()];
+        assert_eq!(locate_compose_file(Some(&env), &[]), Some(file.clone()));
+        assert_eq!(locate_compose_file(None, &found), Some(file.clone()));
+        let missing_env = missing.to_string_lossy().into_owned();
+        assert_eq!(locate_compose_file(Some(&missing_env), &found), None);
+        assert_eq!(locate_compose_file(Some("  "), &found), Some(file));
+        assert_eq!(locate_compose_file(None, &[missing]), None);
 
         std::fs::remove_dir_all(&dir).expect("cleanup");
     }
@@ -256,7 +287,19 @@ mod tests {
             .and_then(|listener| listener.local_addr())
             .map(|address| address.port())
             .expect("a free port");
-        assert_eq!(ensure_backend(port, None, |_| {}), Startup::NoComposeFile);
+        assert_eq!(ensure_backend(port, None, &[], |_| {}), Startup::NoComposeFile);
+    }
+
+    #[test]
+    fn a_release_build_prefers_its_bundled_file_and_a_debug_build_the_checkout() {
+        let b = PathBuf::from("/app/compose.yaml");
+        let c = PathBuf::from("/repo/compose.yaml");
+        let release = compose_candidates(Some(b.clone()), Some(c.clone()), false);
+        assert_eq!(release, [b.clone(), c.clone()]);
+        let debug = compose_candidates(Some(b.clone()), Some(c.clone()), true);
+        assert_eq!(debug, [c.clone(), b]);
+        assert_eq!(compose_candidates(None, Some(c.clone()), false), [c]);
+        assert!(compose_candidates(None, None, true).is_empty());
     }
 
     #[test]

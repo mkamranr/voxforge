@@ -37,6 +37,9 @@
     ],
     "copyright": "Copyright (C) 2026 VoxForge contributors",
     "category": "Music",
+    "resources": {
+      "resources/compose.yaml": "compose.yaml"
+    },
     "shortDescription": "Local-first voice and dubbing studio.",
     "longDescription": "Voice cloning, video dubbing, dictation, and long-form narration that runs entirely on your machine."
   }
