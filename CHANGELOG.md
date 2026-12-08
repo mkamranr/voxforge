@@ -6,6 +6,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.0] — 2026-12-08
+
+The first release. Images for `linux/amd64` and `linux/arm64` on GHCR.
+
 ### M10 — Interop
 
 VoxForge talks to other software. OpenAI's audio SDKs work against it by
@@ -85,15 +89,12 @@ beyond this computer behind an API key or a PIN
   streamed response's first chunk arrives in **245 ms** (p95 371 ms), inside
   spec §9's 400 ms, with the real Piper engine on dev-win.
 
-#### Not yet verified
+#### Fixed before release
 
-- **CI and the release dry run** have not run for this milestone: GitHub
-  Actions minutes are exhausted on the account. Everything above was run
-  locally on dev-win, except the Rust changes (no toolchain on dev-win) and
-  the container tests, including the new exposed-stack test (no Docker on
-  dev-win).
-- **No images are published.** The first release tag waits for a green dry
-  run and a decision on making the packages public.
+- **Archives on Linux and macOS**: the guard refused every entry Python's
+  zipfile writes there (permission bits, no file type) as a special file, so
+  EPUB and `.voxproj` import failed outside Windows. First CI run after the
+  repository went public caught it; Windows had hidden it.
 
 ### M9 — Long-form narration
 
