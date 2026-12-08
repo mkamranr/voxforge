@@ -81,3 +81,15 @@ subprocess.
   never committed. Deferred to M10.
 - Revisit only if WebView divergence starts costing more engineering time than
   the ~90 MB and the memory headroom are worth. Record the evidence if so.
+
+## Amendment — the macOS runners
+
+- **Date:** 2026-12-08
+- **Status:** Accepted, updates the first consequence above
+
+GitHub retired the `macos-13` and `macos-14` runners; jobs on them waited in
+the queue until they were cancelled. CI builds on `macos-15-intel` (x86_64)
+and `macos-15` (arm64) instead. The pair still covers both architectures, so
+the Intel path that gap G7 requires stays tested; the macOS floor it proves
+moves from 13 to 15. The development machine's macOS 12.7.6 is still the
+low-water mark measured by hand.
