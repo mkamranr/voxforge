@@ -130,6 +130,22 @@ class Stack:
         rows = [json.loads(line) for line in raw.splitlines() if line.strip()]
         return str(rows[0].get("Health", "")) if rows else ""
 
+    def published_ports(self, service: str) -> list[int]:
+        """Host ports the service publishes, from Docker's own record.
+
+        Not `compose port`: what it prints for a port that is not published
+        has changed between releases (empty, ":0", "invalid IP:0").
+        """
+        raw = self.compose("ps", "--format", "json", service)
+        rows = [json.loads(line) for line in raw.splitlines() if line.strip()]
+        assert rows, f"{service} is not running"
+        return [
+            int(publisher["PublishedPort"])
+            for row in rows
+            for publisher in row.get("Publishers") or []
+            if publisher.get("PublishedPort")
+        ]
+
 
 def wait_until(predicate: Callable[[], bool], timeout: float = 120.0) -> bool:
     deadline = time.monotonic() + timeout
@@ -162,8 +178,7 @@ class TestBoundary:
 
     @pytest.mark.parametrize("engine", ENGINE_SERVICES)
     def test_engines_publish_nothing(self, stack: Stack, engine: str) -> None:
-        result = stack.compose("port", engine, "7700", check=False)
-        assert result.strip() in {"", ":0"}
+        assert stack.published_ports(engine) == []
 
     @pytest.mark.parametrize("engine", ENGINE_SERVICES)
     def test_engines_have_no_route_out(self, stack: Stack, engine: str) -> None:
@@ -199,7 +214,8 @@ class TestWorkloads:
     """Real engines, real weights. Downloads roughly 200 MB once per run."""
 
     @pytest.fixture(scope="class")
-    def voice(self, stack: Stack) -> str:
+    @classmethod
+    def voice(cls, stack: Stack) -> str:
         for engine, key in (("piper", "en_US-lessac-medium"), ("whisper", "tiny.en")):
             installed = stack.run("api", "voxforge", "models", "install", engine, key)
             assert installed.returncode == 0, installed.stderr
@@ -274,7 +290,8 @@ class TestDubbing:
     """
 
     @pytest.fixture(scope="class")
-    def clip(self, stack: Stack) -> str:
+    @classmethod
+    def clip(cls, stack: Stack) -> str:
         """English speech in an mpeg4 video, made inside the api container."""
         for engine, key in (
             ("piper", "en_US-lessac-medium"),
@@ -318,7 +335,8 @@ class TestDubbing:
         return source
 
     @pytest.fixture(scope="class")
-    def thorsten(self, stack: Stack, clip: str) -> str:
+    @classmethod
+    def thorsten(cls, stack: Stack, clip: str) -> str:
         profile = stack.http(
             "POST",
             "/v1/voices",
