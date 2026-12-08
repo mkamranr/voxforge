@@ -383,6 +383,53 @@ per hour of audio. That change does not touch speaking, so the difference
 is most likely other load on the machine at the time; it was not recorded.
 The figures above replace that run's.
 
+## Interop — M10
+
+`uv run python scripts/bench-m10.py`, on **dev-win**. Piper
+`de_DE-thorsten-medium` (piper-tts 1.7.0) as a real engine subprocess and the
+pinned ffmpeg, with no other load recorded.
+
+### `.voxproj`
+
+The two-hour project `bench-m7.py` builds: 1,309 German lines over two hours.
+Its speech was reused by address from an earlier M7 run, so the build only
+fitted and laid out the lines (353 s). The project was exported both ways,
+each file was imported into a fresh data directory, and the full one was then
+re-dubbed there.
+
+| | Time | Size |
+|---|---|---|
+| Export, full (3,129 audio files: speech, fitted and rate pieces) | **8.5 s** | 767.5 MB |
+| Export, lean (no audio) | 0.7 s | 0.3 MB |
+| Import, full | **45.1 s** | |
+| Import, lean | 0.7 s | |
+| Re-dub after the full import | 168.3 s, **0 lines spoken** | |
+
+The full file is stored, not compressed: WAV barely deflates, and storing it
+is what makes the export take seconds. The lean file is the one to send; it
+is 1/2,500th of the size. The re-dub after a full import speaks nothing, as
+ADR-030 promises. Its 168 s is laying out the two-hour voice track again,
+which a `.voxproj` does not carry because it is derived from the lines.
+
+### The OpenAI-compatible route
+
+Through uvicorn on loopback, the same engine behind both routes, warmed
+first. Twenty sentences of the same length, a new sentence each time so no
+take is reused. The native figure includes fetching the take's audio, so both
+columns end with the audio in hand.
+
+| | median | p95 |
+|---|---|---|
+| Native: `POST /v1/synthesize`, then `GET` the take's audio | 398 ms | 1,221 ms |
+| OpenAI: `POST /v1/audio/speech`, `wav` | 410 ms | 744 ms |
+| Difference at the median | **+12 ms** | |
+| First chunk of a streamed `pcm` response | **245 ms** | 371 ms |
+
+The layer's cost is within the noise of the engine itself. The streamed first
+chunk meets spec §9's 400 ms at the p95 as well as the median, through the
+whole stack: the OpenAI layer, the gate, synthesis of the first sentence,
+watermarking and the response.
+
 ## Watermark — M2
 
 Measured on **dev-intel**, on real Piper speech. Scheme `voxforge-ss-v1`,

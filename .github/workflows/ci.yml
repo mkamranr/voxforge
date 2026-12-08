@@ -84,13 +84,13 @@ jobs:
       # engines with no route out, non-root), kills an engine and the api
       # mid-job, runs real synthesis and transcription across containers, and
       # dubs a clip end to end, then again offline, comparing the outputs.
-      - run: uv run pytest tests/integration/test_containers.py -v
+      - run: uv run pytest tests/integration/test_containers.py tests/integration/test_containers_exposed.py -v
         env:
           VOXFORGE_DOCKER_TESTS: "1"
       # The test writes the stack's logs before tearing it down; by this step
       # `docker compose logs` would have nothing left to read.
       - if: failure()
-        run: tail -n 400 container-logs.txt || true
+        run: tail -n 400 container-logs*.txt || true
 
   # Gap G9: axe on every route, in both themes and both writing directions,
   # plus the keyboard and layout behaviour that jsdom cannot express.

@@ -83,7 +83,7 @@ describe("Sharing", () => {
     renderIn(<SharingPanel />);
 
     expect(await screen.findByText("Shared on the network")).toBeInTheDocument();
-    expect(screen.getByText(/does not reach models, voices, settings/)).toBeInTheDocument();
+    expect(screen.getByText(/cannot change models, voices or settings/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Turn on sharing" }));
 
     expect(await screen.findByTestId("share-pin")).toHaveTextContent("482913");

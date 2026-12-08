@@ -269,7 +269,7 @@
     "exposed": "Shared on the network",
     "loopbackNote": "The backend listens on this computer only, so nothing else can reach it. A PIN takes effect once it is started exposed: voxforge serve --expose, or the headless compose file.",
     "exposedNote": "The backend can be reached from other machines. Every request needs the API key or the share PIN, requests from this computer included.",
-    "reach": "The PIN lets someone speak, listen, transcribe uploads and read projects. It does not reach models, voices, settings or files on this computer; those need the API key.",
+    "reach": "The PIN lets someone speak, listen, transcribe uploads and read projects. It cannot change models, voices or settings, or read files on this computer; those need the API key.",
     "pin": "Share PIN",
     "copy": "Copy",
     "copied": "Copied.",

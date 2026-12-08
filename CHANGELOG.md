@@ -6,6 +6,95 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### M10 — Interop
+
+VoxForge talks to other software. OpenAI's audio SDKs work against it by
+changing the base URL, AI agents reach it over MCP in voices bound to them,
+a project moves between machines as one file, and the studio can be shared
+beyond this computer behind an API key or a PIN
+([ADR-027](docs/decisions/ADR-027-openai-compatible-api.md) to
+[ADR-030](docs/decisions/ADR-030-voxproj.md)).
+
+#### Added
+
+- **OpenAI-compatible routes**: `POST /v1/audio/speech` (mp3, wav, pcm,
+  opus, aac, flac; streamed with `stream_format: "audio"`; `speed`;
+  `instructions` as direction notes), `POST /v1/audio/transcriptions` (json,
+  text, srt, vtt, verbose_json with segment and word timestamps) and
+  `GET /v1/audio/voices`. OpenAI's model names are aliases for the CPU
+  engines; its voice names are mapped only through `VOXFORGE_VOICE_ALIASES`.
+  Refusals use OpenAI's error shape and name the parameter. Speech through
+  these routes is watermarked and stored as a take.
+- **MCP server** on Streamable HTTP at `/mcp` and on stdio through
+  `voxforge mcp`, with `synthesize`, `transcribe`, `dub_video`, `job_status`,
+  `list_voices`, `clone_voice` and `check_health`. A **voice per agent**,
+  bound to the client name it connects with, from Settings or
+  `voxforge agents bind`; an unbound agent is told how to bind one and is
+  never given a default. A `Host` allowlist guards loopback against DNS
+  rebinding.
+- **Access gates**: every route is classed open, consumption or
+  administration. Exposed (`VOXFORGE_EXPOSE=1`, `voxforge serve --expose`,
+  `compose.headless.yaml`), every request needs `VOXFORGE_API_KEY`, which
+  reaches everything, or a six-digit **share PIN**, made when sharing is
+  turned on, held in memory only, and limited to consumption routes. Wrong
+  PINs are rate-limited. The backend refuses to start exposed without a key.
+- **`.voxproj`**: a dub or book as one deterministic zip, with its script or
+  segments, voices with their consent records, source media and rendered
+  audio under content addresses. `--lean` leaves the audio out. Two exports
+  of one project are byte-identical. Older formats migrate forward; a newer
+  one is refused with the version it needs. An imported voice keeps its
+  consent record and is marked imported. API, CLI (`voxforge project export|import`)
+  and the app.
+- **The app**: Settings → Sharing (the PIN, shown once, and what it reaches)
+  and Settings → Agents; Open and Export project on Dub and Narrate; an
+  imported voice says so on its card. In en, de and ar.
+- **Releases**: `release.yml` builds every image natively on amd64 and arm64
+  and, on a `v*` tag only, publishes them to GHCR as one multi-arch image
+  each, signed with cosign keyless, with build provenance and an SBOM. On a
+  branch it is a dry run that pushes nothing. `compose.yaml` names the
+  published images; the release copy, with nothing to build, is bundled with
+  the desktop app and attached to each release.
+- `voxforge serve`, which runs the backend and worker with no desktop.
+- `docs/api-openai.md`, `docs/mcp.md` and `docs/api-auth.md`.
+- `scripts/bench-m10.py`.
+
+#### Changed
+
+- **The desktop** starts its bundled compose file in a release build, and a
+  checkout's in a debug build, and gives the bundled stack a media folder in
+  its own data directory.
+- **Archives**: every zip VoxForge opens goes through one guarded reader that
+  refuses absolute paths, `..`, drive letters, symlinks, duplicates and size
+  bombs (property-tested).
+
+#### Proven
+
+- **The real `openai` SDK** against the app, with only `base_url` changed:
+  speech in every format, streaming, `instructions`, an unknown voice and an
+  unknown parameter, and transcription in every format (contract tests). An
+  mp3 it writes, decoded again, is recognised by the watermark detector.
+- **Two MCP clients** with different names speak in their bound voices, in
+  memory, over Streamable HTTP, and over stdio through the CLI.
+- **Every route has an access class**, and the closed/exposed × key/PIN/none
+  × consumption/administration matrix holds over HTTP and WebSockets.
+- **A dub carried to a fresh data directory re-renders nothing**; a lean one
+  speaks every line once, then nothing (integration tests, real jobs). On
+  dev-win, the two-hour benchmark project exported in 8.5 s (767.5 MB; lean
+  0.3 MB), imported in 45.1 s, and re-dubbed with **0 lines spoken**.
+- **The OpenAI layer costs +12 ms** at the median over the native route, and a
+  streamed response's first chunk arrives in **245 ms** (p95 371 ms), inside
+  spec §9's 400 ms, with the real Piper engine on dev-win.
+
+#### Not yet verified
+
+- **CI and the release dry run** have not run for this milestone: GitHub
+  Actions minutes are exhausted on the account. Everything above was run
+  locally on dev-win, except the Rust changes (no toolchain on dev-win) and
+  the container tests, including the new exposed-stack test (no Docker on
+  dev-win).
+- **No images are published.** The first release tag waits for a green dry
+  run and a decision on making the packages public.
+
 ### M9 — Long-form narration
 
 A book becomes an audiobook. It is imported to a plain-text script that can be

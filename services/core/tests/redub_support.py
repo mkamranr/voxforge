@@ -96,6 +96,49 @@ class Project:
                 segment.edited = True
 
 
+def attach(
+    db: DbEngine,
+    settings: Settings,
+    service: SynthesisService,
+    dub_id: str,
+    reviewer: Reviewer | None = None,
+) -> Project:
+    """Wire the dub, redub and export jobs to ``dub_id``, with stubbed media.
+
+    Nothing is run: a project that was imported rather than dubbed here is
+    attached the same way, and is then re-dubbed like any other.
+    """
+    media = StubMedia(
+        probe_result=MediaProbe(duration_s=DURATION_S, audio=(AUDIO,), video=(VIDEO,))
+    )
+    transcription = StubTranscription()
+    translator = StubTranslator(prefix="EN:")
+    synthesis = Counting(service)
+    services = dub.DubServices(
+        media=media,  # type: ignore[arg-type]
+        transcription=transcription,  # type: ignore[arg-type]
+        db=db,
+        translator=translator,
+        reviewer=reviewer,
+        synthesis=synthesis,  # type: ignore[arg-type]
+    )
+    registry = JobRegistry()
+    registry.register(dub.definition(services))
+    registry.register(dub.redub_definition(services))
+    registry.register(dub.export_definition(services))
+    return Project(
+        dub_id,
+        JobStore(db),
+        registry,
+        media,
+        transcription,
+        translator,
+        synthesis,
+        settings,
+        db,
+    )
+
+
 def dubbed_project(
     db: DbEngine,
     settings: Settings,
@@ -116,40 +159,10 @@ def dubbed_project(
         session.flush()
         dub_id = row.id
 
-    media = StubMedia(
-        probe_result=MediaProbe(duration_s=DURATION_S, audio=(AUDIO,), video=(VIDEO,))
-    )
-    transcription = StubTranscription()
-    translator = StubTranslator(prefix="EN:")
-    synthesis = Counting(service)
-    services = dub.DubServices(
-        media=media,  # type: ignore[arg-type]
-        transcription=transcription,  # type: ignore[arg-type]
-        db=db,
-        translator=translator,
-        reviewer=reviewer,
-        synthesis=synthesis,  # type: ignore[arg-type]
-    )
-    registry = JobRegistry()
-    registry.register(dub.definition(services))
-    registry.register(dub.redub_definition(services))
-    registry.register(dub.export_definition(services))
-
-    store = JobStore(db)
-    project = Project(
-        dub_id,
-        store,
-        registry,
-        media,
-        transcription,
-        translator,
-        synthesis,
-        settings,
-        db,
-    )
+    project = attach(db, settings, service, dub_id, reviewer)
     submit(
-        store,
-        registry,
+        project.store,
+        project.registry,
         source,
         target_language="en",
         voice_profile_id=profile,
@@ -159,11 +172,11 @@ def dubbed_project(
     assert job.state is JobState.SUCCEEDED, job.error
 
     # Forget the first run, so each test sees only what came after it.
-    media.demuxed.clear()
-    media.retimed.clear()
-    media.muxed.clear()
-    transcription.calls.clear()
-    translator.calls.clear()
-    synthesis.spoken.clear()
-    synthesis.settings.clear()
+    project.media.demuxed.clear()
+    project.media.retimed.clear()
+    project.media.muxed.clear()
+    project.transcription.calls.clear()
+    project.translator.calls.clear()
+    project.synthesis.spoken.clear()
+    project.synthesis.settings.clear()
     return project

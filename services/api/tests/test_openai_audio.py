@@ -140,6 +140,41 @@ class TestSpeech:
         )
         assert response.content.startswith(magic)
 
+    @needs_ffmpeg
+    def test_an_mp3_from_the_sdk_is_recognised_by_the_detector(
+        self, sdk: openai.OpenAI, tmp_path: Path
+    ) -> None:
+        # Verification 2 of the M10 plan: the watermark survives the encode a
+        # client is most likely to ask for.
+        response = sdk.audio.speech.create(
+            model="tts-1",
+            voice="Narrator",
+            input="One sentence. And another. And a third, for length.",
+            response_format="mp3",
+        )
+        encoded = tmp_path / "speech.mp3"
+        encoded.write_bytes(response.content)
+        decoded = tmp_path / "speech.wav"
+        configured = os.environ.get("VOXFORGE_FFMPEG_DIR")
+        tools = locate_tools(Path(configured) if configured else None)
+        subprocess.run(  # noqa: S603 - argv vector, no shell
+            [
+                str(tools.ffmpeg),
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-i",
+                str(encoded),
+                "-ac",
+                "1",
+                "-c:a",
+                "pcm_s16le",
+                str(decoded),
+            ],
+            check=True,
+        )
+        assert detect(read_wav(decoded)).detected
+
     def test_streamed_wav_arrives_and_is_stored(
         self, sdk: openai.OpenAI, app_client: TestClient
     ) -> None:

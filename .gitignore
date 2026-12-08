@@ -75,4 +75,4 @@ blob-report/
 
 # --- Host folder bind-mounted read-only into the api container (compose.yaml) ---
 /media/
-container-logs.txt
+container-logs*.txt

@@ -269,7 +269,7 @@
     "exposed": "Im Netzwerk freigegeben",
     "loopbackNote": "Das Backend lauscht nur auf diesem Computer, nichts anderes erreicht es. Eine PIN wirkt erst, wenn es freigegeben gestartet wird: voxforge serve --expose oder die Headless-Compose-Datei.",
     "exposedNote": "Das Backend ist von anderen Rechnern aus erreichbar. Jede Anfrage braucht den API-Schlüssel oder die Freigabe-PIN, auch Anfragen von diesem Computer.",
-    "reach": "Mit der PIN kann man Sprache erzeugen, anhören, hochgeladene Dateien transkribieren und Projekte lesen. Modelle, Stimmen, Einstellungen und Dateien auf diesem Computer erreicht sie nicht; dafür braucht es den API-Schlüssel.",
+    "reach": "Mit der PIN kann man Sprache erzeugen, anhören, hochgeladene Dateien transkribieren und Projekte lesen. Modelle, Stimmen und Einstellungen ändern oder Dateien auf diesem Computer lesen kann sie nicht; dafür braucht es den API-Schlüssel.",
     "pin": "Freigabe-PIN",
     "copy": "Kopieren",
     "copied": "Kopiert.",
