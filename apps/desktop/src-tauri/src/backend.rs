@@ -287,7 +287,10 @@ mod tests {
             .and_then(|listener| listener.local_addr())
             .map(|address| address.port())
             .expect("a free port");
-        assert_eq!(ensure_backend(port, None, &[], |_| {}), Startup::NoComposeFile);
+        assert_eq!(
+            ensure_backend(port, None, &[], |_| {}),
+            Startup::NoComposeFile
+        );
     }
 
     #[test]

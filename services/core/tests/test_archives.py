@@ -72,6 +72,30 @@ def test_a_symlink_entry_is_refused() -> None:
         GuardedArchive(_zip([(info, b"/etc/passwd")]), "t.zip")
 
 
+@pytest.mark.parametrize(
+    "mode", [0o600, 0o644, stat.S_IFREG | 0o644, stat.S_IFDIR | 0o755]
+)
+def test_unix_entries_with_only_permission_bits_are_plain_files(mode: int) -> None:
+    # Python's zipfile writes 0o600 with no file-type bits, and marks the entry
+    # as made on Unix when it runs there; that is a plain file, not a special
+    # one. Windows marks it as made on Windows, which hid this until CI ran.
+    info = zipfile.ZipInfo("plain.txt")
+    info.create_system = 3
+    info.external_attr = mode << 16
+    assert GuardedArchive(_zip([(info, b"x")]), "t.zip").names == {"plain.txt"}
+
+
+@pytest.mark.parametrize(
+    "kind", [stat.S_IFCHR, stat.S_IFBLK, stat.S_IFIFO, stat.S_IFSOCK]
+)
+def test_device_and_pipe_entries_are_refused(kind: int) -> None:
+    info = zipfile.ZipInfo("dev")
+    info.create_system = 3
+    info.external_attr = (kind | 0o600) << 16
+    with pytest.raises(ArchiveRefused, match="special"):
+        GuardedArchive(_zip([(info, b"")]), "t.zip")
+
+
 def test_duplicate_names_are_refused() -> None:
     with pytest.warns(UserWarning):
         buffer = _zip([("a.txt", b"1"), ("a.txt", b"2")])

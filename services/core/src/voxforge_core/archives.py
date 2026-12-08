@@ -60,11 +60,14 @@ def check_member_name(name: str) -> str:
 
 
 def _is_special(info: zipfile.ZipInfo) -> bool:
-    mode = info.external_attr >> 16
-    if mode == 0 or info.create_system != 3:
+    if info.create_system != 3:
         # No Unix mode recorded (Windows tools): a plain file or directory.
         return False
-    return not (stat.S_ISREG(mode) or stat.S_ISDIR(mode))
+    # Permission bits with no file type (Python's zipfile writes 0o600) are a
+    # plain file. Only a type that is set and is not a file or a directory --
+    # a symlink, device, pipe or socket -- is refused.
+    kind = stat.S_IFMT(info.external_attr >> 16)
+    return kind not in (0, stat.S_IFREG, stat.S_IFDIR)
 
 
 class GuardedArchive:
