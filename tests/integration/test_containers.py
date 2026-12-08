@@ -289,13 +289,18 @@ class TestDubbing:
         assert provenance["watermark"]["present"] is True
         assert provenance["generator"]["voice"] == "de_DE-thorsten-medium"
 
-    def test_the_same_dub_offline_is_byte_identical(
+    def test_the_same_dub_offline_says_the_same_thing(
         self, stack: Stack, clip: str, thorsten: str
     ) -> None:
-        """Spec §9: with models installed, nothing in a dub needs the network."""
-        online = stack.fetch(
-            f"/v1/dubs/{self._dub(stack, clip, thorsten)['id']}/output"
-        )
+        """Spec §9: with models installed, nothing in a dub needs the network.
+
+        Not byte-identical audio: Piper samples noise, so two syntheses of one
+        sentence differ. Transcription and translation are deterministic, so
+        the subtitles must match exactly, and the offline output must be a
+        real, watermarked video.
+        """
+        online_id = self._dub(stack, clip, thorsten)["id"]
+        online = stack.fetch(f"/v1/dubs/{online_id}/subtitles")
         egress, api = f"{PROJECT}_egress", f"{PROJECT}-api-1"
         subprocess.run(  # noqa: S603
             ["docker", "network", "disconnect", egress, api],  # noqa: S607
@@ -305,10 +310,17 @@ class TestDubbing:
             # Over the container's loopback: the published port went with the
             # network.
             offline_id = self._dub(stack, clip, thorsten, inside=True)["id"]
-            offline = stack.fetch(f"/v1/dubs/{offline_id}/output", inside=True)
+            base = f"/v1/dubs/{offline_id}"
+            offline = stack.fetch(f"{base}/subtitles", inside=True)
+            video = stack.fetch(f"{base}/output", inside=True)
+            provenance = json.loads(
+                stack.fetch(f"{base}/output/provenance", inside=True)
+            )
         finally:
             subprocess.run(  # noqa: S603
                 ["docker", "network", "connect", egress, api],  # noqa: S607
                 check=False,
             )
         assert offline == online
+        assert video[4:8] == b"ftyp", "not an MP4"
+        assert provenance["watermark"]["present"] is True
