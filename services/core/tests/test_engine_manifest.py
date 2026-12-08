@@ -27,6 +27,14 @@ from voxforge_core.engines.registry import (
 HERE = Path(__file__).resolve()
 REPO_ROOT = HERE.parents[3]
 
+#: A real tag that is not this machine's. A fixed one fails on the host it
+#: names: "linux-x86_64" on the Linux runner, "windows-x86_64" on Windows.
+ELSEWHERE = next(
+    tag
+    for tag in ("linux-x86_64", "windows-x86_64", "darwin-arm64")
+    if tag != current_platform_tag()
+)
+
 MINIMAL = """
 id: example
 kind: tts
@@ -290,7 +298,7 @@ class TestSelection:
         assert "cloning" in str(caught.value)
 
     def test_refuses_an_engine_that_cannot_run_here(self) -> None:
-        registry = EngineRegistry([make(id="cuda-only", platforms=("linux-x86_64",))])
+        registry = EngineRegistry([make(id="cuda-only", platforms=(ELSEWHERE,))])
         with pytest.raises(NoSuitableEngineError) as caught:
             registry.select(EngineRequest(kind="tts"))
         assert "does not support" in str(caught.value)
@@ -302,7 +310,7 @@ class TestSelection:
             [
                 make(id="wrong-kind", kind="asr"),
                 make(id="wrong-language", languages=("fr",)),
-                make(id="wrong-platform", platforms=("windows-x86_64",)),
+                make(id="wrong-platform", platforms=(ELSEWHERE,)),
             ]
         )
         with pytest.raises(NoSuitableEngineError) as caught:
