@@ -8,8 +8,6 @@ because the property under test -- "killing the parent leaves nothing behind"
 
 from __future__ import annotations
 
-import os
-import signal
 import subprocess
 import sys
 import time
@@ -180,7 +178,7 @@ def test_the_worker_does_not_survive_a_killed_parent(tmp_path: Path) -> None:
             assert alive(worker_pid)
 
             # No chance to clean up after itself.
-            os.kill(parent.pid, signal.SIGKILL)
+            parent.kill()  # SIGKILL on POSIX, TerminateProcess on Windows
             parent.wait(timeout=10)
 
             # Nothing here reaps the worker -- its parent is gone, so init
