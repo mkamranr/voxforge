@@ -107,6 +107,10 @@ class StreamChunk:
     audio: AudioBuffer
     #: Seconds from the start of the request to this chunk being ready.
     elapsed_seconds: float
+    #: The same sentence unmarked, so a caller storing the whole as one take
+    #: marks it once, in step from the first sample, rather than joining
+    #: sentences each marked from their own start.
+    raw: AudioBuffer | None = None
 
 
 class SynthesisService:
@@ -220,7 +224,7 @@ class SynthesisService:
         return self.store(plan, raw, request.text)
 
     def store(
-        self, plan: SynthesisPlan, raw: AudioBuffer, text: str, *, marked: bool = False
+        self, plan: SynthesisPlan, raw: AudioBuffer, text: str
     ) -> SynthesizedTake:
         """Watermark, write, and record a finished buffer as a take.
 
@@ -240,8 +244,7 @@ class SynthesisService:
         )
 
         if request.watermark:
-            # ``marked``: streamed audio, already marked sentence by sentence.
-            final = raw if marked else watermark.embed(raw)
+            final = watermark.embed(raw)
             scheme: str | None = watermark.SCHEME
             disabled_reason: str | None = None
         else:
@@ -322,6 +325,7 @@ class SynthesisService:
                 text=sentence,
                 audio=audio,
                 elapsed_seconds=time.monotonic() - started,
+                raw=raw,
             )
 
     def _render(

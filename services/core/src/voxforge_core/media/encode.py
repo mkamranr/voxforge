@@ -171,5 +171,6 @@ def stream_encoded(
         if process.poll() is None:
             process.kill()
         process.wait()
+        stdout.close()
     if failure:
         raise failure[0]

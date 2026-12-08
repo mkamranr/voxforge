@@ -19,7 +19,7 @@ import numpy as np
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
-from starlette.datastructures import UploadFile
+from starlette.datastructures import FormData, UploadFile
 
 from voxforge_api.access import AccessClass, access
 from voxforge_api.dependencies import AppResources, ResourcesDep
@@ -183,7 +183,7 @@ async def _streamed(
 
     def audio() -> Iterator[AudioBuffer]:
         for chunk in chain([first], chunks):
-            spoken.append(chunk.audio)
+            spoken.append(chunk.raw or chunk.audio)
             yield chunk.audio
 
     def body() -> Iterator[bytes]:
@@ -194,8 +194,8 @@ async def _streamed(
             np.concatenate([piece.samples for piece in spoken]),
             first.audio.sample_rate,
         )
-        # Marked already, sentence by sentence, by ``stream``.
-        service.store(plan, whole, request.text, marked=True)
+        # Unmarked sentences, marked once as a whole by ``store``.
+        service.store(plan, whole, request.text)
 
     return StreamingResponse(body(), media_type=FORMATS[response_format].media_type)
 
@@ -222,7 +222,12 @@ async def _spool(upload: UploadFile, directory: Path) -> Path:
 @access(AccessClass.CONSUMPTION)
 async def transcriptions(request: Request, resources: ResourcesDep) -> Response:
     """Transcribe an uploaded file into ``response_format``."""
-    form = await request.form(max_part_size=MAX_TRANSCRIPTION_BYTES)
+    # As a context manager, so the spooled upload is closed whatever happens.
+    async with request.form(max_part_size=MAX_TRANSCRIPTION_BYTES) as form:
+        return await _transcribe(form, resources)
+
+
+async def _transcribe(form: FormData, resources: AppResources) -> Response:
     for key in form:
         if key not in _TRANSCRIPTION_FIELDS:
             raise invalid(
