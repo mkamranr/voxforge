@@ -8,6 +8,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Response, status
 from sqlalchemy import select
 
+from voxforge_api.access import AccessClass, access
 from voxforge_api.dependencies import ResourcesDep
 from voxforge_api.schemas.transcription import (
     TranscribeRequest,
@@ -54,6 +55,7 @@ def _to_read(transcript: Transcript) -> TranscriptRead:
 
 
 @router.post("/transcribe", response_model=TranscriptRead, summary="Transcribe audio")
+@access(AccessClass.ADMINISTRATION)
 async def transcribe(
     payload: TranscribeRequest, resources: ResourcesDep
 ) -> TranscriptRead:
@@ -117,6 +119,7 @@ def _apply_rules_cleanup(resources: ResourcesDep, transcript_id: str) -> None:
 @router.get(
     "/transcripts", response_model=list[TranscriptRead], summary="List transcripts"
 )
+@access(AccessClass.CONSUMPTION)
 async def list_transcripts(
     resources: ResourcesDep, limit: int = 50
 ) -> list[TranscriptRead]:
@@ -135,6 +138,7 @@ async def list_transcripts(
 @router.get(
     "/transcripts/{transcript_id}", response_model=TranscriptRead, summary="Get one"
 )
+@access(AccessClass.CONSUMPTION)
 async def get_transcript(transcript_id: str, resources: ResourcesDep) -> TranscriptRead:
     """One transcript by id."""
     with session_scope(resources.db) as session:
@@ -145,6 +149,7 @@ async def get_transcript(transcript_id: str, resources: ResourcesDep) -> Transcr
 
 
 @router.get("/transcripts/{transcript_id}/export", summary="Export a transcript")
+@access(AccessClass.CONSUMPTION)
 async def export_transcript(
     transcript_id: str, resources: ResourcesDep, format: str = "txt"
 ) -> Response:

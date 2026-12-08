@@ -13,6 +13,7 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from voxforge_api.access import AccessClass, access
 from voxforge_api.dependencies import ResourcesDep
 from voxforge_api.schemas.voices import (
     VoiceProfileCreate,
@@ -40,6 +41,7 @@ def _to_read(profile: VoiceProfile) -> VoiceProfileRead:
 
 
 @router.get("", response_model=list[VoiceProfileRead], summary="List voice profiles")
+@access(AccessClass.CONSUMPTION)
 async def list_voices(resources: ResourcesDep) -> list[VoiceProfileRead]:
     """Every voice profile, by name."""
     with session_scope(resources.db) as session:
@@ -57,6 +59,7 @@ async def list_voices(resources: ResourcesDep) -> list[VoiceProfileRead]:
     status_code=status.HTTP_201_CREATED,
     summary="Create a voice profile",
 )
+@access(AccessClass.ADMINISTRATION)
 async def create_voice(
     payload: VoiceProfileCreate, resources: ResourcesDep
 ) -> VoiceProfileRead:
@@ -87,6 +90,7 @@ async def create_voice(
 
 
 @router.get("/{profile_id}", response_model=VoiceProfileRead, summary="Get one profile")
+@access(AccessClass.CONSUMPTION)
 async def get_voice(profile_id: str, resources: ResourcesDep) -> VoiceProfileRead:
     """One profile by id."""
     with session_scope(resources.db) as session:
@@ -99,6 +103,7 @@ async def get_voice(profile_id: str, resources: ResourcesDep) -> VoiceProfileRea
 @router.patch(
     "/{profile_id}", response_model=VoiceProfileRead, summary="Update a profile"
 )
+@access(AccessClass.ADMINISTRATION)
 async def update_voice(
     profile_id: str, payload: VoiceProfileUpdate, resources: ResourcesDep
 ) -> VoiceProfileRead:
@@ -131,6 +136,7 @@ async def update_voice(
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Delete a profile and its takes",
 )
+@access(AccessClass.ADMINISTRATION)
 async def delete_voice(profile_id: str, resources: ResourcesDep) -> None:
     """Delete a profile and, by cascade, its takes."""
     with session_scope(resources.db) as session:

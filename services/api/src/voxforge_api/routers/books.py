@@ -19,6 +19,7 @@ from typing import Annotated
 from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile, status
 from fastapi.responses import FileResponse, JSONResponse
 
+from voxforge_api.access import AccessClass, access
 from voxforge_api.dependencies import ResourcesDep
 from voxforge_api.schemas.books import (
     BookCreate,
@@ -99,6 +100,7 @@ def _store(
 @router.post(
     "", status_code=status.HTTP_201_CREATED, summary="Import a book from a path"
 )
+@access(AccessClass.ADMINISTRATION)
 def import_from_path(payload: BookCreate, resources: ResourcesDep) -> BookRead:
     """Import a file the backend can read."""
     path = Path(payload.source_path)
@@ -121,6 +123,7 @@ def import_from_path(payload: BookCreate, resources: ResourcesDep) -> BookRead:
 @router.post(
     "/upload", status_code=status.HTTP_201_CREATED, summary="Import an uploaded book"
 )
+@access(AccessClass.CONSUMPTION)
 async def import_upload(
     file: Annotated[UploadFile, File()],
     resources: ResourcesDep,
@@ -154,18 +157,21 @@ async def import_upload(
 
 
 @router.get("", summary="List books")
+@access(AccessClass.CONSUMPTION)
 def list_all(resources: ResourcesDep) -> list[BookSummary]:
     """Every book, newest first."""
     return [BookSummary.of(record) for record in list_books(resources.db)]
 
 
 @router.get("/{book_id}", summary="Read a book")
+@access(AccessClass.CONSUMPTION)
 def read(book_id: str, resources: ResourcesDep) -> BookRead:
     """One book, with its script and chapter tree."""
     return BookRead.of(_book(resources, book_id))
 
 
 @router.put("/{book_id}/script", summary="Replace a book's script", response_model=None)
+@access(AccessClass.CONSUMPTION)
 def write_script(
     book_id: str, payload: ScriptWrite, resources: ResourcesDep
 ) -> BookRead | JSONResponse:
@@ -191,6 +197,7 @@ def write_script(
 
 
 @router.put("/{book_id}/cast", summary="Replace a book's cast")
+@access(AccessClass.CONSUMPTION)
 def write_cast(book_id: str, payload: CastWrite, resources: ResourcesDep) -> BookRead:
     """Give each speaker a voice profile."""
     try:
@@ -209,6 +216,7 @@ def write_cast(book_id: str, payload: CastWrite, resources: ResourcesDep) -> Boo
     status_code=status.HTTP_202_ACCEPTED,
     summary="Render a book to .m4b",
 )
+@access(AccessClass.CONSUMPTION)
 def render(book_id: str, resources: ResourcesDep) -> RenderQueued:
     """Queue a ``narrate`` job, or return the one already waiting."""
     record = _book(resources, book_id)
@@ -235,6 +243,7 @@ def _owned(resources: ResourcesDep, book_id: str, recorded: str | None) -> Path:
 
 
 @router.get("/{book_id}/export", summary="Download the audiobook")
+@access(AccessClass.CONSUMPTION)
 def download(book_id: str, resources: ResourcesDep) -> FileResponse:
     """The ``.m4b`` the last render wrote."""
     record = _book(resources, book_id)
@@ -245,6 +254,7 @@ def download(book_id: str, resources: ResourcesDep) -> FileResponse:
 
 
 @router.get("/{book_id}/export/provenance", summary="The audiobook's provenance")
+@access(AccessClass.CONSUMPTION)
 def provenance(book_id: str, resources: ResourcesDep) -> FileResponse:
     """Who and what spoke the book: every voice and its consent record."""
     record = _book(resources, book_id)
@@ -260,6 +270,7 @@ def provenance(book_id: str, resources: ResourcesDep) -> FileResponse:
 
 
 @router.get("/{book_id}/export/chapters", summary="The audiobook's chapter marks")
+@access(AccessClass.CONSUMPTION)
 def chapter_marks(book_id: str, resources: ResourcesDep) -> list[ChapterMark]:
     """Where each chapter of the exported file starts, for a player to seek.
 
@@ -281,6 +292,7 @@ def chapter_marks(book_id: str, resources: ResourcesDep) -> list[ChapterMark]:
 
 
 @router.get("/{book_id}/cover", summary="The book's cover image")
+@access(AccessClass.CONSUMPTION)
 def cover(book_id: str, resources: ResourcesDep) -> FileResponse:
     """The cover found at import, if there was one."""
     record = _book(resources, book_id)
@@ -290,6 +302,7 @@ def cover(book_id: str, resources: ResourcesDep) -> FileResponse:
 @router.delete(
     "/{book_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Delete a book"
 )
+@access(AccessClass.ADMINISTRATION)
 def delete(book_id: str, resources: ResourcesDep) -> Response:
     """Delete the book and everything rendered for it."""
     if not delete_book(resources.db, resources.settings.data_dir, book_id):

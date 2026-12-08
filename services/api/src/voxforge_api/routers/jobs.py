@@ -17,6 +17,7 @@ from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 
+from voxforge_api.access import AccessClass, access
 from voxforge_api.dependencies import ResourcesDep
 from voxforge_api.schemas.jobs import JobCreate, JobEventRead, JobRead, StageRead
 from voxforge_core.jobs.kinds import dub, synthesize, transcribe
@@ -83,6 +84,7 @@ def _to_read(job: JobRecord) -> JobRead:
 
 
 @router.post("", response_model=JobRead, status_code=201, summary="Submit a job")
+@access(AccessClass.ADMINISTRATION)
 async def submit(payload: JobCreate, resources: ResourcesDep) -> JobRead:
     """Queue a job. Returns immediately; watch the event stream for progress."""
     names = STAGE_NAMES.get(payload.kind)
@@ -103,6 +105,7 @@ async def submit(payload: JobCreate, resources: ResourcesDep) -> JobRead:
 
 
 @router.get("", response_model=list[JobRead], summary="List jobs")
+@access(AccessClass.CONSUMPTION)
 async def list_jobs(
     resources: ResourcesDep, state: str | None = None, limit: int = 50
 ) -> list[JobRead]:
@@ -125,6 +128,7 @@ async def list_jobs(
 
 
 @router.get("/{job_id}", response_model=JobRead, summary="One job with its stages")
+@access(AccessClass.CONSUMPTION)
 async def get_job(job_id: str, resources: ResourcesDep) -> JobRead:
     """One job, including every stage and how far through it is."""
     job = resources.require_jobs().get(job_id)
@@ -134,6 +138,7 @@ async def get_job(job_id: str, resources: ResourcesDep) -> JobRead:
 
 
 @router.post("/{job_id}/cancel", response_model=JobRead, summary="Cancel a job")
+@access(AccessClass.CONSUMPTION)
 async def cancel(job_id: str, resources: ResourcesDep) -> JobRead:
     """Ask a job to stop.
 
@@ -158,6 +163,7 @@ async def cancel(job_id: str, resources: ResourcesDep) -> JobRead:
     response_model=list[JobEventRead],
     summary="Replay a job's events",
 )
+@access(AccessClass.CONSUMPTION)
 async def events(
     job_id: str, resources: ResourcesDep, after_seq: int = -1, limit: int = 500
 ) -> list[JobEventRead]:
@@ -209,6 +215,7 @@ def _sse(event: JobEventRead) -> str:
 
 
 @router.get("/{job_id}/stream", summary="Watch a job (Server-Sent Events)")
+@access(AccessClass.CONSUMPTION)
 async def stream(
     job_id: str, request: Request, resources: ResourcesDep, after_seq: int | None = None
 ) -> StreamingResponse:

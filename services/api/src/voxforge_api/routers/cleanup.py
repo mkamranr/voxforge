@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, status
 
+from voxforge_api.access import AccessClass, access
 from voxforge_api.dependencies import ResourcesDep
 from voxforge_api.schemas.transcription import (
     CleanupConfigRead,
@@ -22,12 +23,14 @@ router = APIRouter(prefix="/v1/cleanup", tags=["cleanup"])
 
 
 @router.get("/config", response_model=CleanupConfigRead, summary="Read settings")
+@access(AccessClass.ADMINISTRATION)
 async def read_cleanup_config(resources: ResourcesDep) -> CleanupConfigRead:
     """Current cleanup settings. Never returns the API key."""
     return resources.cleanup_config_read()
 
 
 @router.put("/config", response_model=CleanupConfigRead, summary="Update settings")
+@access(AccessClass.ADMINISTRATION)
 async def write_cleanup_config(
     payload: CleanupConfigWrite, resources: ResourcesDep
 ) -> CleanupConfigRead:
@@ -54,6 +57,7 @@ async def write_cleanup_config(
     response_model=list[DiscoveredServer],
     summary="Find local OpenAI-compatible servers",
 )
+@access(AccessClass.ADMINISTRATION)
 async def discover(resources: ResourcesDep) -> list[DiscoveredServer]:
     """Probe loopback for Ollama, vLLM, and LM Studio.
 
@@ -69,6 +73,7 @@ async def discover(resources: ResourcesDep) -> list[DiscoveredServer]:
 
 
 @router.post("/preview", summary="Preview the rules pass")
+@access(AccessClass.CONSUMPTION)
 async def preview_cleanup(
     payload: dict[str, str], resources: ResourcesDep
 ) -> dict[str, object]:

@@ -9,9 +9,10 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from voxforge_api.access import Sharing, gate
 from voxforge_api.dependencies import AppResources
 from voxforge_api.middleware import trace_requests
 from voxforge_api.routers import (
@@ -26,6 +27,7 @@ from voxforge_api.routers import (
     jobs,
     models,
     observability,
+    sharing,
     synthesis,
     transcription,
     voices,
@@ -208,22 +210,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     """
     settings = settings if settings is not None else get_settings()
 
+    # Exposed, the interactive docs are not served: they would be the one
+    # path the gate does not stand in front of (ADR-029).
+    docs = not settings.expose
     app = FastAPI(
         title="VoxForge",
         version=__version__,
         summary="Local-first voice and dubbing studio.",
         lifespan=_lifespan,
+        # The gate runs for every route, after routing, WebSockets included.
+        dependencies=[Depends(gate)],
+        docs_url="/docs" if docs else None,
+        redoc_url="/redoc" if docs else None,
+        openapi_url="/openapi.json" if docs else None,
     )
     app.state.settings = settings
+    app.state.sharing = Sharing()
 
-    # Credentials are deliberately disabled: the backend is loopback-only and
-    # has no cookie or session auth to protect. Revisit in M10 alongside the
-    # share PIN and API key gates.
+    # Credentials stay disabled even when exposed: neither gate uses cookies,
+    # so there is no ambient credential for a cross-origin page to borrow.
+    origins = [
+        *_ALLOWED_ORIGINS,
+        *(settings.allowed_origins if settings.expose else ()),
+    ]
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=list(_ALLOWED_ORIGINS),
+        allow_origins=origins,
         allow_credentials=False,
-        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["*"],
     )
 
@@ -253,5 +267,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(dub_review.router)
     app.include_router(books.router)
     app.include_router(batches.router)
+    app.include_router(sharing.router)
 
     return app

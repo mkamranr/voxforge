@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel
 
+from voxforge_api.access import AccessClass, access
 from voxforge_api.dependencies import ResourcesDep
 from voxforge_core.models.catalog import CATALOG, find_model
 
@@ -39,6 +40,7 @@ class DiskUsageRead(BaseModel):
 
 
 @router.get("", response_model=list[ModelRead], summary="List known models")
+@access(AccessClass.CONSUMPTION)
 async def list_models(resources: ResourcesDep) -> list[ModelRead]:
     """Every catalog entry, with whether it is on disk."""
     return [
@@ -57,6 +59,7 @@ async def list_models(resources: ResourcesDep) -> list[ModelRead]:
 
 
 @router.get("/disk", response_model=DiskUsageRead, summary="Report disk usage")
+@access(AccessClass.ADMINISTRATION)
 async def disk_usage(resources: ResourcesDep) -> DiskUsageRead:
     """Report model-cache disk usage per engine."""
     usage = dict(resources.models.disk_usage())
@@ -69,6 +72,7 @@ async def disk_usage(resources: ResourcesDep) -> DiskUsageRead:
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Uninstall a model",
 )
+@access(AccessClass.ADMINISTRATION)
 async def uninstall_model(engine_id: str, key: str, resources: ResourcesDep) -> None:
     """Remove a model, refusing while a voice profile still claims it."""
     spec = find_model(engine_id, key)

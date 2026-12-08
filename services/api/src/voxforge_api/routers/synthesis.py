@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, UploadFile, WebSocket, status
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 
+from voxforge_api.access import AccessClass, accept, access
 from voxforge_api.dependencies import ResourcesDep
 from voxforge_api.schemas.synthesis import DetectionRead, SynthesizeRequest, TakeRead
 from voxforge_core.audio import detect as detect_watermark
@@ -42,6 +43,7 @@ def _to_read(take: Take) -> TakeRead:
 
 
 @router.post("/synthesize", response_model=TakeRead, summary="Synthesize speech")
+@access(AccessClass.CONSUMPTION)
 async def synthesize(payload: SynthesizeRequest, resources: ResourcesDep) -> TakeRead:
     """Render text to a watermarked take."""
     service = resources.require_synthesis()
@@ -73,6 +75,7 @@ async def synthesize(payload: SynthesizeRequest, resources: ResourcesDep) -> Tak
 
 
 @router.websocket("/synthesize/stream")
+@access(AccessClass.CONSUMPTION)
 async def synthesize_stream(websocket: WebSocket) -> None:
     """Stream audio a sentence at a time.
 
@@ -89,7 +92,7 @@ async def synthesize_stream(websocket: WebSocket) -> None:
 
     from voxforge_api.dependencies import AppResources
 
-    await websocket.accept()
+    await accept(websocket)
 
     resources = getattr(websocket.app.state, "resources", None)
     if not isinstance(resources, AppResources) or resources.synthesis is None:
@@ -144,6 +147,7 @@ async def synthesize_stream(websocket: WebSocket) -> None:
 
 
 @router.get("/takes", response_model=list[TakeRead], summary="List takes")
+@access(AccessClass.CONSUMPTION)
 async def list_takes(
     resources: ResourcesDep, profile_id: str | None = None, limit: int = 50
 ) -> list[TakeRead]:
@@ -157,6 +161,7 @@ async def list_takes(
 
 
 @router.get("/takes/{take_id}/audio", summary="Download a take's audio")
+@access(AccessClass.CONSUMPTION)
 async def take_audio(take_id: str, resources: ResourcesDep) -> FileResponse:
     """Stream a take's rendered audio."""
     with session_scope(resources.db) as session:
@@ -175,6 +180,7 @@ async def take_audio(take_id: str, resources: ResourcesDep) -> FileResponse:
 
 
 @router.post("/takes/{take_id}/star", response_model=TakeRead, summary="Star a take")
+@access(AccessClass.CONSUMPTION)
 async def star_take(
     take_id: str, resources: ResourcesDep, starred: bool = True
 ) -> TakeRead:
@@ -189,6 +195,7 @@ async def star_take(
 
 
 @router.post("/detect", response_model=DetectionRead, summary="Check for a watermark")
+@access(AccessClass.CONSUMPTION)
 async def detect_endpoint(file: UploadFile) -> DetectionRead:
     """Spec §6.3: users can drop any file in and check whether VoxForge made it."""
     import tempfile
