@@ -14,11 +14,14 @@ from voxforge_cli.commands.dub import cmd_dub
 from voxforge_cli.commands.dubs import cmd_dubs
 from voxforge_cli.commands.jobs import cmd_jobs
 from voxforge_cli.commands.library import cmd_models, cmd_voices
+from voxforge_cli.commands.serve import add_parsers as add_serve_parsers
+from voxforge_cli.commands.serve import cmd_serve
 from voxforge_cli.commands.speech import cmd_say
 
 __all__ = [
     "Context",
     "add_book_parsers",
+    "add_serve_parsers",
     "cmd_batch",
     "cmd_books",
     "cmd_detect",
@@ -28,6 +31,7 @@ __all__ = [
     "cmd_models",
     "cmd_narrate",
     "cmd_say",
+    "cmd_serve",
     "cmd_transcribe",
     "cmd_voices",
     "engine_manifest",

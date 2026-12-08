@@ -37,8 +37,8 @@ services:
       VOXFORGE_OBSERVABILITY: ${VOXFORGE_OBSERVABILITY:-false}
       VOXFORGE_JSON_LOGS: ${VOXFORGE_JSON_LOGS:-false}
     ports:
-      # Loopback only (spec §7). The share-PIN and API-key gates that would
-      # justify anything wider arrive in M10.
+      # Loopback only (spec §7). compose.headless.yaml widens this, and turns
+      # the API-key and share-PIN gates on with it (ADR-029).
       - "127.0.0.1:${VOXFORGE_PORT:-8756}:${VOXFORGE_PORT:-8756}"
     volumes:
       - voxforge-data:/data

@@ -15,6 +15,7 @@ from voxforge_cli import __version__
 from voxforge_cli.commands import (
     Context,
     add_book_parsers,
+    add_serve_parsers,
     cmd_batch,
     cmd_books,
     cmd_detect,
@@ -24,6 +25,7 @@ from voxforge_cli.commands import (
     cmd_models,
     cmd_narrate,
     cmd_say,
+    cmd_serve,
     cmd_transcribe,
     cmd_voices,
     repo_root,
@@ -224,6 +226,7 @@ def build_parser() -> argparse.ArgumentParser:
     install.add_argument("key")
 
     add_book_parsers(commands)
+    add_serve_parsers(commands)
     return parser
 
 
@@ -249,6 +252,7 @@ def main(argv: list[str] | None = None) -> int:
         "narrate": cmd_narrate,
         "books": cmd_books,
         "batch": cmd_batch,
+        "serve": cmd_serve,
     }
 
     handler = handlers.get(args.command)
