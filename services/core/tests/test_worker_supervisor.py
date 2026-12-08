@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 
 from voxforge_core.jobs.supervisor import WorkerProcess, WorkerStartError
+from voxforge_core.processes import pid_exists
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 WORKER = REPO_ROOT / ".venv" / "bin" / "voxforge-worker"
@@ -36,13 +37,7 @@ def alive(pid: int) -> bool:
     That is only meaningful for a child of some other process. Where the handle
     is available, ``Popen.wait`` is the right question, because it reaps.
     """
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:  # pragma: no cover - exists but is not ours
-        return True
-    return True
+    return pid_exists(pid)
 
 
 def wait_until_gone(pid: int, *, timeout: float = 15.0) -> bool:
