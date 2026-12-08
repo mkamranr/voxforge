@@ -111,6 +111,16 @@ class Settings(BaseSettings):
         ),
     )
 
+    voice_aliases: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            "Names the OpenAI-compatible routes accept for a voice profile, "
+            'as JSON: {"alloy": "Narrator"}. Values are profile names or ids. '
+            "Empty by default: OpenAI's built-in names are never mapped "
+            "silently (ADR-027)."
+        ),
+    )
+
     json_logs: bool = Field(
         default=False,
         description="Structured JSON logs, behind a flag per gap G6.",

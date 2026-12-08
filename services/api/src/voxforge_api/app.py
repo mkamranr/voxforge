@@ -10,11 +10,17 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
 from voxforge_api.access import Sharing, gate
 from voxforge_api.dependencies import AppResources
 from voxforge_api.middleware import trace_requests
+from voxforge_api.openai_compat import (
+    OpenAIError,
+    handle_openai_error,
+    handle_validation_error,
+)
 from voxforge_api.routers import (
     batches,
     books,
@@ -27,6 +33,7 @@ from voxforge_api.routers import (
     jobs,
     models,
     observability,
+    openai_audio,
     sharing,
     synthesis,
     transcription,
@@ -226,6 +233,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.sharing = Sharing()
+    # OpenAI's error shape on /v1/audio/* only (ADR-027).
+    app.add_exception_handler(OpenAIError, handle_openai_error)
+    app.add_exception_handler(RequestValidationError, handle_validation_error)
 
     # Credentials stay disabled even when exposed: neither gate uses cookies,
     # so there is no ambient credential for a cross-origin page to borrow.
@@ -268,5 +278,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(books.router)
     app.include_router(batches.router)
     app.include_router(sharing.router)
+    app.include_router(openai_audio.router)
 
     return app
