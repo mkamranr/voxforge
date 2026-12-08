@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 
 import {
   type ThemePreference,
@@ -19,7 +19,9 @@ export function ThemeProvider({
     () => initialTheme ?? readStoredTheme(),
   );
 
-  useEffect(() => {
+  // Before paint, so the first frame is already in the chosen theme: a dark
+  // preference never flashes light, and nothing can read the page between.
+  useLayoutEffect(() => {
     applyDocumentTheme(theme, document.documentElement);
   }, [theme]);
 
