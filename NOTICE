@@ -61,6 +61,21 @@ Dependency licenses are recorded in the respective lockfiles (uv.lock,
 pnpm-lock.yaml, Cargo.lock, and services/engines/*/uv.lock). Notable runtime
 components requiring attribution are listed here.
 
+MCP Python SDK (M10, ADR-028)
+  Licence: MIT
+  Source:  https://github.com/modelcontextprotocol/python-sdk
+
+  The MCP server's protocol and its Streamable HTTP transport, in the
+  backend, and the stdio proxy behind `voxforge mcp`, in the CLI.
+
+OpenAI Python SDK (M10, ADR-027), tests only
+  Licence: Apache-2.0
+  Source:  https://github.com/openai/openai-python
+
+  Drives the OpenAI-compatible routes in the contract tests, so they are
+  held to what the SDK actually sends. It is a development dependency and is
+  not in any image or package VoxForge ships.
+
 pypdf (M9, ADR-026)
   Licence: BSD-3-Clause
   Source:  https://github.com/py-pdf/pypdf
@@ -112,14 +127,17 @@ Container images (M5, ADR-018)
 ----------------------------------------------------------------------------
 
 The images built by services/api/Dockerfile and services/engines/Dockerfile
-are not distributed by this repository; they are built locally from it. When
-built, they contain:
+are built locally from a checkout, and from M10 a tagged release publishes
+them to ghcr.io/mkamranr (.github/workflows/release.yml). No release has been
+published yet. Each published image carries an SBOM listing every package in
+it. The images contain:
 
 python:3.11-slim-bookworm (pinned by digest)
   CPython (PSF License) on Debian bookworm. The Debian packages in the base
   image carry their own licences, listed under /usr/share/doc/*/copyright in
-  the image. Publishing images (M10) means distributing those packages, and the
-  licence review for that happens there, not here.
+  the image and in each published image's SBOM. Debian's source packages are
+  available from https://sources.debian.org/ for the versions the SBOM
+  names.
 
 uv (MIT OR Apache-2.0), ghcr.io/astral-sh/uv, pinned by digest
   Used in the build stage only. It is not present in any runtime image.

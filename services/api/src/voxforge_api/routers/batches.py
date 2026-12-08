@@ -6,6 +6,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, status
 
+from voxforge_api.access import AccessClass, access
 from voxforge_api.dependencies import ResourcesDep
 from voxforge_api.schemas.books import BatchCreate, BatchRead
 from voxforge_core.longform.batches import batch_status, list_batches, submit_batch
@@ -30,6 +31,7 @@ def _read(path: Path) -> bytes | ImportRefused:
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, summary="Submit a batch")
+@access(AccessClass.ADMINISTRATION)
 def create(payload: BatchCreate, resources: ResourcesDep) -> BatchRead:
     """Import each file, give each book the cast, and queue a render of each.
 
@@ -58,6 +60,7 @@ def create(payload: BatchCreate, resources: ResourcesDep) -> BatchRead:
 
 
 @router.get("", summary="List batches")
+@access(AccessClass.CONSUMPTION)
 def list_all(resources: ResourcesDep) -> list[BatchRead]:
     """The most recent batches, newest first."""
     return [
@@ -67,6 +70,7 @@ def list_all(resources: ResourcesDep) -> list[BatchRead]:
 
 
 @router.get("/{batch_id}", summary="Read a batch")
+@access(AccessClass.CONSUMPTION)
 def read(batch_id: str, resources: ResourcesDep) -> BatchRead:
     """A batch and where each of its books has got to."""
     found = batch_status(resources.db, resources.require_jobs(), batch_id)

@@ -10,7 +10,9 @@ from pydantic import ValidationError
 from voxforge_core.config import (
     CONTAINER_BIND_HOST,
     DEFAULT_PORT,
+    EXPOSED_BIND_HOST,
     LOOPBACK_HOST,
+    MIN_API_KEY_LENGTH,
     Settings,
     get_settings,
 )
@@ -48,7 +50,7 @@ def test_accepts_valid_ports(port: int) -> None:
 
 
 def test_host_is_loopback_and_not_overridable(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Spec section 7: loopback only, with no escape hatch before M10.
+    """Spec section 7: what clients are told to use is always loopback.
 
     ``host`` is a property, so an env var cannot reach it and the extra field is
     ignored rather than applied.
@@ -182,3 +184,47 @@ def test_the_image_can_point_discovery_at_its_manifests(
     monkeypatch.setenv("VOXFORGE_ENGINES_DIR", str(tmp_path / "engines"))
     settings = Settings(_env_file=None, data_dir=tmp_path)
     assert engines_root(settings, Path("/elsewhere")) == tmp_path / "engines"
+
+
+KEY = "k" * MIN_API_KEY_LENGTH
+
+
+def test_exposure_widens_the_bind_on_a_host(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ADR-029: the one way off loopback, and it brings the gates with it."""
+    monkeypatch.delenv("VOXFORGE_RUNTIME", raising=False)
+    settings = Settings(_env_file=None, expose=True, api_key=KEY)
+    assert settings.bind_host == EXPOSED_BIND_HOST
+    # What local clients are told to use does not change.
+    assert settings.host == LOOPBACK_HOST
+
+
+def test_exposure_does_not_change_the_container_bind() -> None:
+    settings = Settings(_env_file=None, runtime="container", expose=True, api_key=KEY)
+    assert settings.bind_host == CONTAINER_BIND_HOST
+
+
+def test_exposure_without_a_key_is_refused() -> None:
+    with pytest.raises(ValidationError, match="needs VOXFORGE_API_KEY"):
+        Settings(_env_file=None, expose=True)
+
+
+def test_a_short_key_is_refused() -> None:
+    with pytest.raises(ValidationError, match="at least"):
+        Settings(_env_file=None, api_key="k" * (MIN_API_KEY_LENGTH - 1))
+
+
+def test_the_key_is_never_printed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("VOXFORGE_API_KEY", KEY)
+    settings = Settings(_env_file=None)
+    assert KEY not in repr(settings)
+    assert KEY not in str(settings.model_dump())
+
+
+def test_origins_are_comma_separated(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(
+        "VOXFORGE_ALLOWED_ORIGINS", "https://a.example, https://b.example"
+    )
+    assert Settings(_env_file=None).allowed_origins == (
+        "https://a.example",
+        "https://b.example",
+    )

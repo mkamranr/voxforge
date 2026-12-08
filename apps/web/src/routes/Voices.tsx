@@ -82,10 +82,19 @@ export function Voices(): React.JSX.Element {
       id: "consent",
       header: t("voices.consent"),
       // Never colour alone (gap G9): the badge carries the label as text.
+      // An imported voice says so beside its class (ADR-030): the class is
+      // the exporter's record, not something this user asserted.
       cell: (row) => (
-        <Badge tone={row.consent_class === "own_voice" ? "accent" : "neutral"}>
-          {t(`consent.${row.consent_class}` as "consent.synthetic")}
-        </Badge>
+        <span className={styles.consent}>
+          <Badge tone={row.consent_class === "own_voice" ? "accent" : "neutral"}>
+            {t(`consent.${row.consent_class}` as "consent.synthetic")}
+          </Badge>
+          {row.imported_from ? (
+            <Badge tone="warning">
+              {t("voices.imported", { source: row.imported_from })}
+            </Badge>
+          ) : null}
+        </span>
       ),
     },
     {

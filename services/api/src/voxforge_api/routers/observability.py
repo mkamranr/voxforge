@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Response
 
+from voxforge_api.access import AccessClass, access
 from voxforge_core.telemetry.metrics import METRICS_CONTENT_TYPE, render_metrics
 from voxforge_core.telemetry.spans import recent_spans
 
@@ -18,6 +19,7 @@ router = APIRouter(tags=["observability"])
 
 
 @router.get("/metrics", summary="Prometheus metrics")
+@access(AccessClass.ADMINISTRATION)
 async def metrics() -> Response:
     """The metric registry in Prometheus text format.
 
@@ -29,6 +31,7 @@ async def metrics() -> Response:
 
 
 @router.get("/v1/debug/traces", summary="Recently finished spans")
+@access(AccessClass.ADMINISTRATION)
 async def traces(limit: int = 100) -> dict[str, object]:
     """The in-memory span buffer, newest last.
 

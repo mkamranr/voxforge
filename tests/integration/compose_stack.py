@@ -42,18 +42,34 @@ def _free_port() -> int:
 class Stack:
     """A running compose project and the means to poke it."""
 
-    def __init__(self, port: int, media: Path) -> None:
-        """Address the stack on ``port``, with ``media`` as the host folder."""
+    def __init__(
+        self,
+        port: int,
+        media: Path,
+        *,
+        project: str = PROJECT,
+        files: tuple[str, ...] = (),
+        env: dict[str, str] | None = None,
+    ) -> None:
+        """Address the stack on ``port``, with ``media`` as the host folder.
+
+        ``files`` are compose files layered over ``compose.yaml``, and
+        ``env`` is added to the environment compose runs with.
+        """
         self.port = port
+        self.project = project
+        layered = [arg for f in ("compose.yaml", *files) for arg in ("-f", f)]
+        self._compose = ["docker", "compose", "-p", project, *layered]
         self.env = {
             **os.environ,
             "VOXFORGE_PORT": str(port),
             "VOXFORGE_MEDIA_DIR": str(media),
+            **(env or {}),
         }
 
     def compose(self, *args: str, check: bool = True, timeout: float = 900) -> str:
         result = subprocess.run(  # noqa: S603
-            ["docker", "compose", "-p", PROJECT, *args],  # noqa: S607
+            [*self._compose, *args],
             cwd=ROOT,
             env=self.env,
             capture_output=True,
@@ -69,7 +85,7 @@ class Stack:
 
     def run(self, service: str, *argv: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(  # noqa: S603
-            ["docker", "compose", "-p", PROJECT, "exec", "-T", service, *argv],  # noqa: S607
+            [*self._compose, "exec", "-T", service, *argv],
             cwd=ROOT,
             env=self.env,
             capture_output=True,

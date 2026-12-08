@@ -1,0 +1,135 @@
+# VoxForge 0.1.0, from published images (ADR-018). Generated from the
+# repository's compose.yaml by scripts/release-compose.py -- edit that file,
+# not this one.
+#
+#   docker compose -f compose.yaml up -d
+#
+# Images are pulled from ghcr.io/mkamranr on first start; nothing is built.
+# VOXFORGE_VERSION selects another release. Verify an image before pulling it:
+#   cosign verify ghcr.io/mkamranr/voxforge-api:0.1.0 \
+#     --certificate-identity-regexp '^https://github.com/mkamranr/voxforge/' \
+#     --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
+name: voxforge
+services:
+  api:
+    read_only: true
+    tmpfs:
+    - /tmp
+    cap_drop:
+    - ALL
+    security_opt:
+    - no-new-privileges:true
+    init: true
+    restart: unless-stopped
+    image: ghcr.io/mkamranr/voxforge-api:${VOXFORGE_VERSION:-0.1.0}
+    pull_policy: missing
+    environment:
+      VOXFORGE_PORT: ${VOXFORGE_PORT:-8756}
+      VOXFORGE_OBSERVABILITY: ${VOXFORGE_OBSERVABILITY:-false}
+      VOXFORGE_JSON_LOGS: ${VOXFORGE_JSON_LOGS:-false}
+    ports:
+    - 127.0.0.1:${VOXFORGE_PORT:-8756}:${VOXFORGE_PORT:-8756}
+    volumes:
+    - voxforge-data:/data
+    - ${VOXFORGE_MEDIA_DIR:-./media}:/media:ro
+    networks:
+    - engines
+    - egress
+    depends_on:
+      engine-piper:
+        condition: service_started
+      engine-whisper:
+        condition: service_started
+      engine-opusmt:
+        condition: service_started
+      engine-diarize:
+        condition: service_started
+  engine-piper:
+    read_only: true
+    tmpfs:
+    - /tmp
+    cap_drop:
+    - ALL
+    security_opt:
+    - no-new-privileges:true
+    init: true
+    restart: unless-stopped
+    image: ghcr.io/mkamranr/voxforge-engine-piper:${VOXFORGE_VERSION:-0.1.0}
+    pull_policy: missing
+    volumes:
+    - voxforge-data:/data
+    networks:
+    - engines
+  engine-whisper:
+    read_only: true
+    tmpfs:
+    - /tmp
+    cap_drop:
+    - ALL
+    security_opt:
+    - no-new-privileges:true
+    init: true
+    restart: unless-stopped
+    image: ghcr.io/mkamranr/voxforge-engine-whisper:${VOXFORGE_VERSION:-0.1.0}
+    pull_policy: missing
+    volumes:
+    - voxforge-data:/data
+    networks:
+    - engines
+  engine-opusmt:
+    read_only: true
+    tmpfs:
+    - /tmp
+    cap_drop:
+    - ALL
+    security_opt:
+    - no-new-privileges:true
+    init: true
+    restart: unless-stopped
+    image: ghcr.io/mkamranr/voxforge-engine-opusmt:${VOXFORGE_VERSION:-0.1.0}
+    pull_policy: missing
+    volumes:
+    - voxforge-data:/data
+    networks:
+    - engines
+  engine-diarize:
+    read_only: true
+    tmpfs:
+    - /tmp
+    cap_drop:
+    - ALL
+    security_opt:
+    - no-new-privileges:true
+    init: true
+    restart: unless-stopped
+    image: ghcr.io/mkamranr/voxforge-engine-diarize:${VOXFORGE_VERSION:-0.1.0}
+    pull_policy: missing
+    volumes:
+    - voxforge-data:/data
+    networks:
+    - engines
+  engine-demucs:
+    read_only: true
+    tmpfs:
+    - /tmp
+    cap_drop:
+    - ALL
+    security_opt:
+    - no-new-privileges:true
+    init: true
+    restart: unless-stopped
+    profiles:
+    - separation
+    image: ghcr.io/mkamranr/voxforge-engine-demucs:${VOXFORGE_VERSION:-0.1.0}
+    pull_policy: missing
+    volumes:
+    - voxforge-data:/data
+    networks:
+    - engines
+networks:
+  engines:
+    internal: true
+  egress: {}
+volumes:
+  voxforge-data: {}

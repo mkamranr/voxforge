@@ -95,7 +95,8 @@
     "notInstalled": "nicht installiert",
     "consentHint": "Wie das Nutzungsrecht an dieser Stimme begründet wurde.",
     "referenceHint": "Welches Dokument — eine unterzeichnete Freigabe, eine Lizenz.",
-    "referenceRequired": "Für diese Einwilligungsart ist ein Nachweis erforderlich."
+    "referenceRequired": "Für diese Einwilligungsart ist ein Nachweis erforderlich.",
+    "imported": "Importiert: {{source}}"
   },
   "synthesize": {
     "compose": "Verfassen",
@@ -261,5 +262,43 @@
     "paragraphCount_other": "{{count}} Absätze",
     "chapterCount_one": "{{count}} Kapitel",
     "chapterCount_other": "{{count}} Kapitel"
+  },
+  "sharing": {
+    "title": "Freigabe",
+    "loopback": "Nur dieser Computer",
+    "exposed": "Im Netzwerk freigegeben",
+    "loopbackNote": "Das Backend lauscht nur auf diesem Computer, nichts anderes erreicht es. Eine PIN wirkt erst, wenn es freigegeben gestartet wird: voxforge serve --expose oder die Headless-Compose-Datei.",
+    "exposedNote": "Das Backend ist von anderen Rechnern aus erreichbar. Jede Anfrage braucht den API-Schlüssel oder die Freigabe-PIN, auch Anfragen von diesem Computer.",
+    "reach": "Mit der PIN kann man Sprache erzeugen, anhören, hochgeladene Dateien transkribieren und Projekte lesen. Modelle, Stimmen und Einstellungen ändern oder Dateien auf diesem Computer lesen kann sie nicht; dafür braucht es den API-Schlüssel.",
+    "pin": "Freigabe-PIN",
+    "copy": "Kopieren",
+    "copied": "Kopiert.",
+    "shownOnce": "Wird nur einmal angezeigt. Geht sie verloren, eine neue PIN erstellen; die alte gilt dann nicht mehr.",
+    "turnOn": "Freigabe einschalten",
+    "newPin": "Neue PIN",
+    "turnOff": "Freigabe ausschalten"
+  },
+  "agents": {
+    "title": "Agenten",
+    "description": "Coding-Agenten verbinden sich über MCP und sprechen mit der Stimme, die ihrem Namen zugeordnet ist. Ein Agent ohne Stimme wird gebeten, eine zu wählen; eine Standardstimme bekommt er nie.",
+    "empty": "Bisher hat sich kein Agent verbunden.",
+    "caption": "Agenten und ihre Stimmen",
+    "name": "Agent",
+    "voice": "Stimme",
+    "lastSeen": "Zuletzt gesehen",
+    "never": "Noch nicht",
+    "noVoice": "Keine Stimme",
+    "voiceFor": "Stimme für {{name}}",
+    "newName": "Name des Agenten",
+    "newNameHint": "Der Client-Name, den der Agent sendet, etwa claude-code.",
+    "bind": "Zuordnen"
+  },
+  "project": {
+    "export": "Projekt exportieren",
+    "exportLean": "Ohne Audio exportieren",
+    "open": "Projekt öffnen",
+    "openHint": "Eine .voxproj-Datei. Ihre Stimmen behalten die Einwilligung, mit der sie exportiert wurden.",
+    "opening": "Wird geöffnet…",
+    "opened": "Geöffnet. Stimmen hinzugefügt: {{created}}, wiederverwendet: {{reused}}. Gerenderte Teile: {{pieces}}."
   }
 }

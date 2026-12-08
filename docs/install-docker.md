@@ -23,8 +23,8 @@ Tier 0 is CPU-only anyway. ADR-018 records this cost.
 From a checkout of the repository:
 
 ```sh
-docker compose up -d          # first run builds three images: a few minutes
-docker compose ps             # api, engine-piper, engine-whisper
+docker compose up -d          # first run builds the images: a few minutes
+docker compose ps             # api, and one container per engine
 curl http://127.0.0.1:8756/healthz
 ```
 
@@ -41,6 +41,46 @@ scripts/voxforge say "Hello from VoxForge." --voice Narrator
 
 Then open the desktop app (`pnpm tauri dev`) or the UI in a browser
 (`bash scripts/dev.sh`).
+
+## Without a checkout
+
+Each release publishes its images to GitHub's container registry as
+`ghcr.io/mkamranr/voxforge-*`, for `linux/amd64` and `linux/arm64`, and
+attaches a `compose.yaml` that uses them and builds nothing. The packaged
+desktop app carries the same file and starts it on its own.
+
+> No release has been published yet. Until one is, run from a checkout as
+> above.
+
+```sh
+docker compose -f compose.yaml up -d      # pulls the release's images on first start
+```
+
+`VOXFORGE_VERSION` selects another release. The images are signed with
+cosign, without long-lived keys: the signature names the workflow and the tag
+that built them. To verify one before pulling it:
+
+```sh
+cosign verify ghcr.io/mkamranr/voxforge-api:0.1.0 \
+  --certificate-identity-regexp '^https://github.com/mkamranr/voxforge/' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Each image also carries an SBOM and build provenance.
+
+## Reaching it from another device
+
+`compose.headless.yaml` publishes the backend on every interface and turns on
+the access gates: every request then needs the API key or, for using the
+studio rather than administering it, a share PIN.
+
+```sh
+VOXFORGE_API_KEY=$(openssl rand -hex 32) \
+  docker compose -f compose.yaml -f compose.headless.yaml up -d
+```
+
+See [Access and sharing](api-auth.md) for what each credential reaches, and
+put TLS in front before it crosses a network you do not control.
 
 ## Your files
 
@@ -105,14 +145,18 @@ Set these in your environment or in a `.env` file next to `compose.yaml`:
 | `VOXFORGE_MEDIA_DIR` | `./media` | The host folder mounted read-only at `/media` |
 | `VOXFORGE_OBSERVABILITY` | `false` | `/metrics` and traces (ADR-017). Nothing is ever transmitted |
 | `VOXFORGE_JSON_LOGS` | `false` | Structured logs in `docker compose logs` |
-| `VOXFORGE_COMPOSE_FILE` | repo's `compose.yaml` | Which stack the desktop app starts |
+| `VOXFORGE_VERSION` | `dev` in a checkout, the release in the release file | Which image tag compose runs |
+| `VOXFORGE_COMPOSE_FILE` | the bundled file, else the checkout's | Which stack the desktop app starts |
+| `VOXFORGE_API_KEY` | unset | Required by `compose.headless.yaml`; at least 32 characters ([access](api-auth.md)) |
+| `VOXFORGE_VOICE_ALIASES` | `{}` | OpenAI voice names mapped to profiles ([OpenAI API](api-openai.md)) |
 | `VOXFORGE_STOP_ON_QUIT` | unset | `1` makes the desktop app stop the stack it started when its window closes |
 
 ## What is and is not exposed
 
 - The backend is published on **127.0.0.1 only**. Other machines on your
   network cannot reach it. `tests/unit/test_compose.py` fails the build if
-  `compose.yaml` ever publishes anything wider.
+  `compose.yaml` ever publishes anything wider. Only `compose.headless.yaml`
+  widens it, and it turns the access gates on with it.
 - Engines publish **no ports** and sit on a network with **no route out**. Only
   the api container can reach the internet, for model downloads and the
   optional transcript-cleanup endpoint (ADR-014). Dubbing's reflect and adapt
@@ -144,7 +188,8 @@ docker compose down -v --rmi local
 
 That removes the containers, the images built from this repository, and the
 **data volume**: models, voices, takes, and the job history. Without `-v` the
-data volume is kept.
+data volume is kept. Images pulled from the registry are removed with
+`--rmi all` instead.
 
 ## Troubleshooting
 
@@ -152,7 +197,8 @@ data volume is kept.
 |---|---|
 | App says "Docker is not installed" | `docker` is not on `PATH`. Install Docker Desktop, then retry |
 | App says "Docker is installed but not running" | Start Docker Desktop. The daemon must be up before the app can start the stack |
-| App says "No compose file was found" | The app is not running from a checkout. Set `VOXFORGE_COMPOSE_FILE` to this repository's `compose.yaml`. Published images arrive in M10 |
+| App says "No compose file was found" | A build without the bundled file, outside a checkout. Set `VOXFORGE_COMPOSE_FILE` to a `compose.yaml` |
+| `401` with "this backend is shared" | The stack is exposed. Send the API key or the share PIN ([access](api-auth.md)) |
 | `port is already allocated` | Something else is using 8756. Set `VOXFORGE_PORT` to another port |
 | `engine 'piper' ... cannot reach the engine gateway` | The engine container is down. Run `docker compose ps`, then `docker compose logs engine-piper` |
 | CLI says "no such file" for a file you can see | The file is outside the media folder. Copy it into `./media` |

@@ -87,5 +87,8 @@ class VoiceProfileRead(BaseModel):
     consent_class: ConsentClass
     consent_reference: str | None
     settings: dict[str, float]
+    #: The ``.voxproj`` it came from, when imported (ADR-030); its consent
+    #: record is then the exporter's, kept as recorded.
+    imported_from: str | None = None
     created_at: datetime
     updated_at: datetime

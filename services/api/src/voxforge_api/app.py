@@ -8,12 +8,22 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
+from voxforge_api.access import Sharing, gate
 from voxforge_api.dependencies import AppResources
+from voxforge_api.mcp import build_server
+from voxforge_api.mcp import install as install_mcp
 from voxforge_api.middleware import trace_requests
+from voxforge_api.openai_compat import (
+    OpenAIError,
+    handle_openai_error,
+    handle_validation_error,
+)
 from voxforge_api.routers import (
+    agents,
     batches,
     books,
     cleanup,
@@ -25,6 +35,9 @@ from voxforge_api.routers import (
     jobs,
     models,
     observability,
+    openai_audio,
+    projects,
+    sharing,
     synthesis,
     transcription,
     voices,
@@ -202,22 +215,37 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     """
     settings = settings if settings is not None else get_settings()
 
+    # Exposed, the interactive docs are not served: they would be the one
+    # path the gate does not stand in front of (ADR-029).
+    docs = not settings.expose
     app = FastAPI(
         title="VoxForge",
         version=__version__,
         summary="Local-first voice and dubbing studio.",
         lifespan=_lifespan,
+        # The gate runs for every route, after routing, WebSockets included.
+        dependencies=[Depends(gate)],
+        docs_url="/docs" if docs else None,
+        redoc_url="/redoc" if docs else None,
+        openapi_url="/openapi.json" if docs else None,
     )
     app.state.settings = settings
+    app.state.sharing = Sharing()
+    # OpenAI's error shape on /v1/audio/* only (ADR-027).
+    app.add_exception_handler(OpenAIError, handle_openai_error)
+    app.add_exception_handler(RequestValidationError, handle_validation_error)
 
-    # Credentials are deliberately disabled: the backend is loopback-only and
-    # has no cookie or session auth to protect. Revisit in M10 alongside the
-    # share PIN and API key gates.
+    # Credentials stay disabled even when exposed: neither gate uses cookies,
+    # so there is no ambient credential for a cross-origin page to borrow.
+    origins = [
+        *_ALLOWED_ORIGINS,
+        *(settings.allowed_origins if settings.expose else ()),
+    ]
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=list(_ALLOWED_ORIGINS),
+        allow_origins=origins,
         allow_credentials=False,
-        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["*"],
     )
 
@@ -247,5 +275,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(dub_review.router)
     app.include_router(books.router)
     app.include_router(batches.router)
+    app.include_router(sharing.router)
+    app.include_router(openai_audio.router)
+    app.include_router(agents.router)
+    app.include_router(projects.router)
+    # Streamable HTTP at /mcp, gated like an administration route (ADR-028).
+    app.state.mcp = build_server(lambda: app.state.resources)
+    install_mcp(app, app.state.mcp, settings)
 
     return app

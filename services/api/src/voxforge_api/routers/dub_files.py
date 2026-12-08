@@ -21,6 +21,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from voxforge_api.access import AccessClass, access
 from voxforge_api.dependencies import ResourcesDep
 from voxforge_core.audio.provenance import manifest_path_for
 from voxforge_core.db.base import session_scope
@@ -66,6 +67,7 @@ class Uploaded(BaseModel):
     status_code=status.HTTP_201_CREATED,
     summary="Upload a file to dub",
 )
+@access(AccessClass.CONSUMPTION)
 async def upload(
     file: Annotated[UploadFile, File()], resources: ResourcesDep
 ) -> Uploaded:
@@ -134,6 +136,7 @@ def _output(resources: ResourcesDep, dub_id: str) -> tuple[Path, str]:
 
 
 @router.get("/{dub_id}/output", summary="Download the dubbed file")
+@access(AccessClass.CONSUMPTION)
 def download_output(dub_id: str, resources: ResourcesDep) -> FileResponse:
     """The muxed file stage 9 wrote."""
     path, name = _output(resources, dub_id)
@@ -149,6 +152,7 @@ def download_output(dub_id: str, resources: ResourcesDep) -> FileResponse:
 @router.get(
     "/{dub_id}/output/provenance", summary="The dubbed file's provenance manifest"
 )
+@access(AccessClass.CONSUMPTION)
 def download_provenance(dub_id: str, resources: ResourcesDep) -> FileResponse:
     """Who and what made the dub's voice, and whether it is watermarked."""
     path, name = _output(resources, dub_id)

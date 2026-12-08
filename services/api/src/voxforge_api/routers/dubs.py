@@ -22,6 +22,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query, Response, status
 from sqlalchemy import select
 
+from voxforge_api.access import AccessClass, access
 from voxforge_api.dependencies import ResourcesDep
 from voxforge_api.schemas.dubs import (
     DirectionRead,
@@ -143,6 +144,7 @@ def _summary(project: Dub, segment_count: int) -> DubSummary:
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
+@access(AccessClass.ADMINISTRATION)
 def create_dub(payload: DubCreate, resources: ResourcesDep) -> DubCreated:
     """Create a project and queue the job that fills it.
 
@@ -175,6 +177,7 @@ def create_dub(payload: DubCreate, resources: ResourcesDep) -> DubCreated:
 
 
 @router.get("")
+@access(AccessClass.CONSUMPTION)
 def list_dubs(resources: ResourcesDep) -> list[DubSummary]:
     """Every project, newest first."""
     with session_scope(resources.db) as session:
@@ -183,6 +186,7 @@ def list_dubs(resources: ResourcesDep) -> list[DubSummary]:
 
 
 @router.get("/{dub_id}")
+@access(AccessClass.CONSUMPTION)
 def read_dub(dub_id: str, resources: ResourcesDep) -> DubRead:
     """One project with its segments in order."""
     with session_scope(resources.db) as session:
@@ -201,6 +205,7 @@ def read_dub(dub_id: str, resources: ResourcesDep) -> DubRead:
 
 
 @router.patch("/{dub_id}/segments/{index}")
+@access(AccessClass.CONSUMPTION)
 def edit_segment(
     dub_id: str, index: int, payload: SegmentEdit, resources: ResourcesDep
 ) -> SegmentRead:
@@ -244,6 +249,7 @@ def edit_segment(
 
 
 @router.get("/{dub_id}/subtitles")
+@access(AccessClass.CONSUMPTION)
 def export_subtitles(
     dub_id: str,
     resources: ResourcesDep,

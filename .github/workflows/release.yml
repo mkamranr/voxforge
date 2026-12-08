@@ -1,0 +1,232 @@
+name: Release
+
+# Publishes the images to GHCR (ADR-018), on a version tag and only then.
+#
+# On a branch that touches the release machinery, the same workflow is a dry
+# run: every image is built on both architectures, natively, and nothing is
+# pushed; the stack is started from the release compose file, which has no
+# build sections, against the images built here; and the merge job runs as far
+# as printing the manifest lists it would create.
+#
+# Separate from CI on purpose: CI never pushes, and this never runs the tests.
+
+on:
+  push:
+    tags: ["v*"]
+    branches: ["m*-*"]
+    # Paths filter branch pushes only; a tag always runs.
+    paths:
+      - .github/workflows/release.yml
+      - services/api/Dockerfile
+      - services/engines/Dockerfile
+      - compose.yaml
+      - apps/desktop/src-tauri/resources/compose.yaml
+      - scripts/release-compose.py
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY: ghcr.io/mkamranr
+  # The one switch between a dry run and a release.
+  PUBLISH: ${{ startsWith(github.ref, 'refs/tags/v') }}
+
+jobs:
+  # The version is in pyproject.toml, Cargo.toml, tauri.conf.json and the
+  # release compose file (tests/unit/test_release.py keeps them together). A
+  # tag that disagrees with them is refused before anything is built.
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - id: read
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$PUBLISH" = "true" ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match version $version"
+            exit 1
+          fi
+      - run: uv run --no-project --with pyyaml python scripts/release-compose.py --check
+
+  build:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        # One entry per compose service; test_release.py holds the two equal.
+        image:
+          - { image: api, dockerfile: services/api/Dockerfile, engine: "" }
+          - { image: engine-piper, dockerfile: services/engines/Dockerfile, engine: piper }
+          - { image: engine-whisper, dockerfile: services/engines/Dockerfile, engine: whisper }
+          - { image: engine-opusmt, dockerfile: services/engines/Dockerfile, engine: opusmt }
+          - { image: engine-diarize, dockerfile: services/engines/Dockerfile, engine: diarize }
+          - { image: engine-demucs, dockerfile: services/engines/Dockerfile, engine: demucs }
+        # Native runners, no QEMU: a wheel that only fails natively must fail.
+        arch:
+          - { platform: linux/amd64, runner: ubuntu-24.04, slug: amd64 }
+          - { platform: linux/arm64, runner: ubuntu-24.04-arm, slug: arm64 }
+    runs-on: ${{ matrix.arch.runner }}
+    permissions:
+      contents: read
+      packages: write
+    env:
+      NAME: ghcr.io/mkamranr/voxforge-${{ matrix.image.image }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - if: env.PUBLISH == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.NAME }}
+          labels: |
+            org.opencontainers.image.title=voxforge-${{ matrix.image.image }}
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
+      # Pushed by digest only; the merge job names the multi-arch list.
+      - id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.image.dockerfile }}
+          build-args: ${{ matrix.image.engine && format('ENGINE={0}', matrix.image.engine) || '' }}
+          platforms: ${{ matrix.arch.platform }}
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=image,name=${{ env.NAME }},push-by-digest=true,name-canonical=true,push=${{ env.PUBLISH }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha,scope=${{ matrix.image.image }}-${{ matrix.arch.slug }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image.image }}-${{ matrix.arch.slug }}
+      - run: |
+          mkdir -p "$RUNNER_TEMP/digests"
+          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: digests-${{ matrix.image.image }}-${{ matrix.arch.slug }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  # The packaged desktop's case: compose with nothing to build. The images are
+  # built here under their release names, then started from the release copy,
+  # which can only use them or pull them.
+  stack:
+    needs: version
+    runs-on: ubuntu-24.04
+    env:
+      VOXFORGE_VERSION: ${{ needs.version.outputs.version }}
+      RELEASED: apps/desktop/src-tauri/resources/compose.yaml
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose build
+      - name: The release copy has nothing to build
+        run: |
+          ! docker compose -f "$RELEASED" config | grep -q '^\s*build:'
+      - name: Start it from the local images, with no checkout context
+        run: |
+          mkdir -p "$RUNNER_TEMP/media" "$RUNNER_TEMP/elsewhere"
+          cp "$RELEASED" "$RUNNER_TEMP/elsewhere/compose.yaml"
+          cd "$RUNNER_TEMP/elsewhere"
+          VOXFORGE_MEDIA_DIR="$RUNNER_TEMP/media" docker compose up -d --pull never
+          for _ in $(seq 60); do
+            curl -fsS http://127.0.0.1:8756/healthz && exit 0
+            sleep 2
+          done
+          docker compose ps
+          docker compose logs --tail 200
+          exit 1
+      - if: always()
+        working-directory: ${{ runner.temp }}/elsewhere
+        run: docker compose down -v || true
+
+  merge:
+    needs: [version, build, stack]
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [api, engine-piper, engine-whisper, engine-opusmt, engine-diarize, engine-demucs]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      NAME: ghcr.io/mkamranr/voxforge-${{ matrix.image }}
+      TAG: ghcr.io/mkamranr/voxforge-${{ matrix.image }}:${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: digests-${{ matrix.image }}-*
+          merge-multiple: true
+      - name: The architectures built
+        working-directory: ${{ runner.temp }}/digests
+        run: |
+          count=$(ls | wc -l)
+          echo "$TAG from $count digest(s): $(ls | tr '\n' ' ')"
+          [ "$count" -ge 1 ]
+          printf "$NAME@sha256:%s\n" * > "$RUNNER_TEMP/sources"
+      - if: env.PUBLISH != 'true'
+        name: Dry run -- what would be published
+        run: |
+          echo "docker buildx imagetools create -t $TAG $(tr '\n' ' ' < "$RUNNER_TEMP/sources")"
+          echo "cosign sign --yes $NAME@<digest of $TAG>"
+      - if: env.PUBLISH == 'true'
+        uses: docker/setup-buildx-action@v4
+      - if: env.PUBLISH == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - if: env.PUBLISH == 'true'
+        id: list
+        run: |
+          xargs docker buildx imagetools create -t "$TAG" < "$RUNNER_TEMP/sources"
+          digest=$(docker buildx imagetools inspect "$TAG" --format '{{json .Manifest}}' | jq -r .digest)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - if: env.PUBLISH == 'true'
+        uses: sigstore/cosign-installer@v4
+      # Keyless: the certificate names this workflow, this repository and
+      # this tag. compose's header shows how to verify it.
+      - if: env.PUBLISH == 'true'
+        run: cosign sign --yes "$NAME@$DIGEST"
+        env:
+          DIGEST: ${{ steps.list.outputs.digest }}
+      - if: env.PUBLISH == 'true'
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ env.NAME }}
+          subject-digest: ${{ steps.list.outputs.digest }}
+          push-to-registry: true
+
+  # The files that run a release without a checkout, attached to it.
+  github-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [version, merge]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          cp apps/desktop/src-tauri/resources/compose.yaml "$RUNNER_TEMP/compose.yaml"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            "$RUNNER_TEMP/compose.yaml" compose.headless.yaml
+        env:
+          GH_TOKEN: ${{ github.token }}

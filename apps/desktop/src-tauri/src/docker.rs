@@ -25,6 +25,13 @@ pub struct Invocation {
 }
 
 impl Invocation {
+    /// The same invocation with these environment overrides added.
+    #[must_use]
+    pub fn with_envs(mut self, env: &[(String, String)]) -> Self {
+        self.env.extend_from_slice(env);
+        self
+    }
+
     /// Run to completion, capturing output.
     ///
     /// # Errors
@@ -142,6 +149,15 @@ mod tests {
         assert!(command
             .env
             .contains(&("VOXFORGE_PORT".to_owned(), "9123".to_owned())));
+    }
+
+    #[test]
+    fn added_overrides_keep_the_port() {
+        let media = [("VOXFORGE_MEDIA_DIR".to_owned(), "/m".to_owned())];
+        let file = Path::new("/r/compose.yaml");
+        let command = compose_up(file, 9123).with_envs(&media);
+        let port = ("VOXFORGE_PORT".to_owned(), "9123".to_owned());
+        assert_eq!(command.env, [port, media[0].clone()]);
     }
 
     #[test]

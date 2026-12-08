@@ -13,10 +13,13 @@ from pathlib import Path
 
 from fastapi import APIRouter, WebSocket
 
+from voxforge_api.access import AccessClass, accept, access
+
 router = APIRouter(prefix="/v1", tags=["dictation"])
 
 
 @router.websocket("/dictate")
+@access(AccessClass.CONSUMPTION)
 async def dictate(websocket: WebSocket) -> None:
     """Live dictation: PCM in, stabilising text out.
 
@@ -44,7 +47,7 @@ async def dictate(websocket: WebSocket) -> None:
     from voxforge_core.asr.transcription import TranscriptionRequest
     from voxforge_core.audio.wav import AudioBuffer, write_wav
 
-    await websocket.accept()
+    await accept(websocket)
 
     resources = getattr(websocket.app.state, "resources", None)
     if not isinstance(resources, AppResources) or resources.transcription is None:

@@ -1,0 +1,3 @@
+# Project files are zips whose bytes are checksummed in their own manifest;
+# a line-ending conversion would break every frozen fixture (ADR-030).
+*.voxproj binary

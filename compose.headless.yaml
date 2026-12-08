@@ -1,0 +1,24 @@
+# Headless and exposed (spec section 3, ADR-029). Use with the main file:
+#
+#   VOXFORGE_API_KEY=$(openssl rand -hex 32) \
+#     docker compose -f compose.yaml -f compose.headless.yaml up -d
+#
+# The api is published on every interface of the host, and every request to
+# it then needs the API key or, for consumption routes, the share PIN, local
+# requests included. Compose refuses to start without VOXFORGE_API_KEY, and so
+# does the api. Put TLS in front of it (a reverse proxy, or Tailscale) before
+# it crosses a network you do not control: the key travels in a header.
+#
+# Engines are unchanged: still on the internal network, still publishing
+# nothing.
+
+services:
+  api:
+    environment:
+      VOXFORGE_EXPOSE: "1"
+      VOXFORGE_API_KEY: ${VOXFORGE_API_KEY:?set VOXFORGE_API_KEY to at least 32 random characters}
+      VOXFORGE_ALLOWED_ORIGINS: ${VOXFORGE_ALLOWED_ORIGINS:-}
+    # !override replaces the loopback publish rather than adding to it: two
+    # publishes of one port would collide.
+    ports: !override
+      - "${VOXFORGE_PORT:-8756}:${VOXFORGE_PORT:-8756}"

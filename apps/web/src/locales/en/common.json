@@ -95,7 +95,8 @@
     "notInstalled": "not installed",
     "consentHint": "How the right to use this voice was established.",
     "referenceHint": "Which document — a signed release, a licence grant.",
-    "referenceRequired": "A reference is required for this consent class."
+    "referenceRequired": "A reference is required for this consent class.",
+    "imported": "Imported: {{source}}"
   },
   "synthesize": {
     "compose": "Compose",
@@ -261,5 +262,43 @@
     "paragraphCount_other": "{{count}} paragraphs",
     "chapterCount_one": "{{count}} chapter",
     "chapterCount_other": "{{count}} chapters"
+  },
+  "sharing": {
+    "title": "Sharing",
+    "loopback": "This computer only",
+    "exposed": "Shared on the network",
+    "loopbackNote": "The backend listens on this computer only, so nothing else can reach it. A PIN takes effect once it is started exposed: voxforge serve --expose, or the headless compose file.",
+    "exposedNote": "The backend can be reached from other machines. Every request needs the API key or the share PIN, requests from this computer included.",
+    "reach": "The PIN lets someone speak, listen, transcribe uploads and read projects. It cannot change models, voices or settings, or read files on this computer; those need the API key.",
+    "pin": "Share PIN",
+    "copy": "Copy",
+    "copied": "Copied.",
+    "shownOnce": "Shown once. If it is lost, make a new PIN; the old one stops working.",
+    "turnOn": "Turn on sharing",
+    "newPin": "New PIN",
+    "turnOff": "Turn off sharing"
+  },
+  "agents": {
+    "title": "Agents",
+    "description": "Coding agents connect over MCP and speak in the voice bound to their name. An agent with no voice is asked to choose one; it is never given a default.",
+    "empty": "No agent has connected yet.",
+    "caption": "Agents and their voices",
+    "name": "Agent",
+    "voice": "Voice",
+    "lastSeen": "Last seen",
+    "never": "Not yet",
+    "noVoice": "No voice",
+    "voiceFor": "Voice for {{name}}",
+    "newName": "Agent name",
+    "newNameHint": "The client name the agent sends, such as claude-code.",
+    "bind": "Bind"
+  },
+  "project": {
+    "export": "Export project",
+    "exportLean": "Export without audio",
+    "open": "Open project",
+    "openHint": "A .voxproj file. Its voices keep the consent they were exported with.",
+    "opening": "Opening…",
+    "opened": "Opened. Voices added: {{created}}, reused: {{reused}}. Rendered pieces: {{pieces}}."
   }
 }

@@ -12,6 +12,7 @@ import styles from "./Narrate.module.css";
 import { CastTable } from "./narrate/CastTable";
 import { RenderPanel } from "./narrate/RenderPanel";
 import { ScriptPanel } from "./narrate/ScriptPanel";
+import { ExportProject, OpenProject } from "./projects/ProjectFile";
 
 /** What the import field accepts; the backend checks again. */
 const ACCEPT = ".epub,.pdf,.md,.markdown,.txt,.voxscript";
@@ -120,6 +121,12 @@ export function Narrate(): React.JSX.Element {
                 />
               )}
             </Field>
+            <OpenProject
+              onOpened={(opened) => {
+                void refreshList();
+                if (opened.kind === "book") void open(opened.id);
+              }}
+            />
             <div role="status" aria-live="polite">
               {importing ? <p>{t("narrate.importing")}</p> : null}
               {importError === null ? null : (
@@ -172,6 +179,9 @@ export function Narrate(): React.JSX.Element {
                   </ul>
                 </div>
               ) : null}
+              <div className={styles.projectActions}>
+                <ExportProject kind="book" id={selected.id} />
+              </div>
               <CastTable
                 book={selected}
                 voices={voices}

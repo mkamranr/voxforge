@@ -6,7 +6,7 @@
  * does not run in CI.
  */
 
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { RouterProvider, createMemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -262,9 +262,9 @@ describe("Settings", () => {
     stubApi({ "/v1/models/disk": { per_engine: {}, total_bytes: 0 }, "/v1/models": [MODEL] });
     renderRoute(<Settings />);
 
-    await waitFor(() => {
-      expect(screen.getByRole("status")).toHaveAttribute("aria-live", "polite");
-    });
+    // Scoped to the detector: Sharing and Agents have live regions of their own.
+    const detector = await screen.findByRole("region", { name: "Check a file" });
+    expect(within(detector).getByRole("status")).toHaveAttribute("aria-live", "polite");
   });
 
   it("states that a missing watermark proves nothing", async () => {

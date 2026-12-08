@@ -212,3 +212,9 @@
 .textareaInvalid {
   border-color: var(--danger-text);
 }
+
+.projectActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}

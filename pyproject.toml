@@ -37,6 +37,9 @@ dev = [
     "pytest-cov>=5.0",
     "httpx2>=2.0",
     "hypothesis>=6.100",
+    # The OpenAI-compatible routes are tested with the real SDK, pinned so a
+    # change in it fails a test rather than a user (ADR-027). Apache-2.0.
+    "openai==3.66.0",
     "ruff>=0.6",
     "types-defusedxml>=0.7",
 ]

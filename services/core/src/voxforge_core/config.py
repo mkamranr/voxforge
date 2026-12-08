@@ -1,34 +1,36 @@
 """Runtime configuration.
 
-The backend binds to loopback only (spec section 7). That is deliberately not
-configurable here: the two gates for non-loopback access -- a per-session share
-PIN for consumption routes and a durable API key for everything -- land in M10,
-and until they exist there must be no way to expose the process to a network.
+The backend binds to loopback only (spec section 7) unless it is **exposed**
+(ADR-029): ``VOXFORGE_EXPOSE=1``, which is refused without a durable
+``VOXFORGE_API_KEY``. Exposed, every request needs the key or, for
+consumption routes, the share PIN. Nothing else widens the bind: the address
+is derived from the runtime and the exposure flag, never read as a setting.
 
 **The container runtime (ADR-018) does not change that boundary; it moves it.**
 Inside a container, loopback is the container's own, which nothing outside can
 reach -- so the backend binds every interface *of the container*, and the
 boundary becomes the port publish in ``compose.yaml``, which names
-``127.0.0.1`` and is held to it by a test. The bind address is derived from the
-runtime rather than being a setting, so there is still no variable that widens
-it on the host.
+``127.0.0.1`` and is held to it by a test. ``compose.headless.yaml`` widens the
+publish and sets the exposure flag together.
 """
 
 from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Final, Literal
+from typing import Annotated, Final, Literal
 
-from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from voxforge_core.paths import default_data_dir
 
 __all__ = [
     "CONTAINER_BIND_HOST",
     "DEFAULT_PORT",
+    "EXPOSED_BIND_HOST",
     "LOOPBACK_HOST",
+    "MIN_API_KEY_LENGTH",
     "Settings",
     "get_settings",
 ]
@@ -38,6 +40,13 @@ LOOPBACK_HOST: Final[str] = "127.0.0.1"
 
 #: Every interface of the *container* -- not of the host. See module docstring.
 CONTAINER_BIND_HOST: Final[str] = "0.0.0.0"  # noqa: S104
+
+#: Every interface of the host, used only when exposed (ADR-029).
+EXPOSED_BIND_HOST: Final[str] = "0.0.0.0"  # noqa: S104
+
+#: Shortest API key accepted. Long enough that guessing is not a plan; the
+#: docs show how to make one.
+MIN_API_KEY_LENGTH: Final[int] = 32
 
 #: Chosen to sit outside the IANA ephemeral range and away from common dev
 #: ports (3000, 5173, 8000, 8080) so a stray VoxForge process is identifiable.
@@ -102,6 +111,16 @@ class Settings(BaseSettings):
         ),
     )
 
+    voice_aliases: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            "Names the OpenAI-compatible routes accept for a voice profile, "
+            'as JSON: {"alloy": "Narrator"}. Values are profile names or ids. '
+            "Empty by default: OpenAI's built-in names are never mapped "
+            "silently (ADR-027)."
+        ),
+    )
+
     json_logs: bool = Field(
         default=False,
         description="Structured JSON logs, behind a flag per gap G6.",
@@ -136,6 +155,63 @@ class Settings(BaseSettings):
         ),
     )
 
+    expose: bool = Field(
+        default=False,
+        description=(
+            "Reachable beyond loopback (ADR-029). Every request then needs the "
+            "API key or, for consumption routes, the share PIN, local ones too. "
+            "Refused without api_key."
+        ),
+    )
+
+    api_key: SecretStr | None = Field(
+        default=None,
+        description=(
+            "The durable key that opens every route when exposed. Environment "
+            f"only; at least {MIN_API_KEY_LENGTH} characters."
+        ),
+    )
+
+    # NoDecode: the variable is comma-separated, not JSON.
+    allowed_origins: Annotated[tuple[str, ...], NoDecode] = Field(
+        default=(),
+        description=(
+            "Extra CORS origins when exposed, comma-separated. The app's own "
+            "origins are always allowed."
+        ),
+    )
+
+    mcp_allowed_hosts: Annotated[tuple[str, ...], NoDecode] = Field(
+        default=(),
+        description=(
+            "Host headers /mcp accepts besides loopback with this port, "
+            "comma-separated host:port (ADR-028). The check is against DNS "
+            "rebinding, on loopback only; exposed, the API key does it."
+        ),
+    )
+
+    @field_validator("allowed_origins", "mcp_allowed_hosts", mode="before")
+    @classmethod
+    def _split_origins(cls, value: object) -> object:
+        if isinstance(value, str):
+            return tuple(part.strip() for part in value.split(",") if part.strip())
+        return value
+
+    @model_validator(mode="after")
+    def _exposure_needs_a_key(self) -> Settings:
+        key = self.api_key.get_secret_value() if self.api_key is not None else None
+        if key is not None and len(key) < MIN_API_KEY_LENGTH:
+            raise ValueError(
+                f"VOXFORGE_API_KEY must be at least {MIN_API_KEY_LENGTH} characters"
+            )
+        if self.expose and key is None:
+            raise ValueError(
+                "VOXFORGE_EXPOSE needs VOXFORGE_API_KEY: an exposed backend with "
+                "no key could not be administered, and would be tempted to "
+                "trust the share PIN for it (ADR-029)"
+            )
+        return self
+
     @property
     def host(self) -> str:
         """Always loopback: the address clients use. Not a setting."""
@@ -143,14 +219,16 @@ class Settings(BaseSettings):
 
     @property
     def bind_host(self) -> str:
-        """The address the server binds, derived from the runtime.
+        """The address the server binds, derived from the runtime and exposure.
 
-        Loopback on a host. Inside a container, every interface of the
-        container, because the container's loopback is unreachable from
-        anywhere -- including from the host port publish that is the real
-        boundary there.
+        Loopback on a host, or every interface when exposed (ADR-029).
+        Inside a container, every interface of the container, because the
+        container's loopback is unreachable from anywhere -- including from
+        the host port publish that is the real boundary there.
         """
-        return CONTAINER_BIND_HOST if self.runtime == "container" else LOOPBACK_HOST
+        if self.runtime == "container":
+            return CONTAINER_BIND_HOST
+        return EXPOSED_BIND_HOST if self.expose else LOOPBACK_HOST
 
     @property
     def base_url(self) -> str:

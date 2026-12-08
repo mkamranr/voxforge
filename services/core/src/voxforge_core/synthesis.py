@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -59,6 +59,9 @@ class SynthesisRequest:
     #: Set to False only alongside a reason; see WatermarkRequiredError.
     watermark: bool = True
     watermark_disabled_reason: str | None = None
+    #: Engine settings over the profile's own (``length_scale`` from a
+    #: direction note or ``speed``); part of the content address.
+    delivery: Mapping[str, float] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,6 +107,10 @@ class StreamChunk:
     audio: AudioBuffer
     #: Seconds from the start of the request to this chunk being ready.
     elapsed_seconds: float
+    #: The same sentence unmarked, so a caller storing the whole as one take
+    #: marks it once, in step from the first sample, rather than joining
+    #: sentences each marked from their own start.
+    raw: AudioBuffer | None = None
 
 
 class SynthesisService:
@@ -182,7 +189,10 @@ class SynthesisService:
             )
         installed = self.models.require(spec)
 
-        settings_dict = json.loads(profile.settings_json or "{}")
+        settings_dict = {
+            **json.loads(profile.settings_json or "{}"),
+            **(request.delivery or {}),
+        }
         return SynthesisPlan(
             profile=profile,
             model_path=installed.primary_path,
@@ -305,15 +315,9 @@ class SynthesisService:
         if not sentences:
             return
 
-        profile = self._load_profile(request.profile_id)
-        spec = find_model(profile.engine_id, profile.engine_voice_id)
-        if spec is None:
-            raise LookupError(f"voice {profile.engine_voice_id} is not in the catalog")
-        installed = self.models.require(spec)
-        settings_dict = json.loads(profile.settings_json or "{}")
-
+        plan = self.prepare(request)
         for index, sentence in enumerate(sentences):
-            raw = self._render(installed.primary_path, sentence, settings_dict)
+            raw = self._render(plan.model_path, sentence, plan.settings)
             audio = watermark.embed(raw) if request.watermark else raw
             yield StreamChunk(
                 index=index,
@@ -321,6 +325,7 @@ class SynthesisService:
                 text=sentence,
                 audio=audio,
                 elapsed_seconds=time.monotonic() - started,
+                raw=raw,
             )
 
     def _render(

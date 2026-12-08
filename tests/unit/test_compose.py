@@ -187,3 +187,55 @@ class TestSeparationIsOptIn:
         for name, service in _engine_services(compose).items():
             if name != "engine-demucs":
                 assert not service.get("profiles"), name
+
+
+HEADLESS = ROOT / "compose.headless.yaml"
+
+
+class _ComposeLoader(yaml.SafeLoader):
+    """Reads compose's `!override` and `!reset` merge tags as plain values."""
+
+
+def _plain(loader: yaml.SafeLoader, node: yaml.Node) -> Any:
+    if isinstance(node, yaml.SequenceNode):
+        return loader.construct_sequence(node, deep=True)
+    if isinstance(node, yaml.MappingNode):
+        return loader.construct_mapping(node, deep=True)
+    return loader.construct_scalar(node)  # type: ignore[arg-type]
+
+
+_ComposeLoader.add_constructor("!override", _plain)
+_ComposeLoader.add_constructor("!reset", _plain)
+
+
+@pytest.fixture(scope="module")
+def headless() -> dict[str, Any]:
+    loaded = yaml.load(HEADLESS.read_text(encoding="utf-8"), Loader=_ComposeLoader)  # noqa: S506
+    assert isinstance(loaded, dict)
+    return loaded
+
+
+class TestHeadless:
+    """ADR-029: the one file that widens the publish, and what it must bring."""
+
+    def test_it_touches_only_the_api(self, headless: dict[str, Any]) -> None:
+        assert list(headless["services"]) == ["api"]
+
+    def test_the_wider_publish_replaces_the_loopback_one(self) -> None:
+        # Without !override compose appends, and two publishes of one port
+        # collide at start-up.
+        assert "ports: !override" in HEADLESS.read_text(encoding="utf-8")
+
+    def test_it_exposes_and_demands_a_key(self, headless: dict[str, Any]) -> None:
+        environment = headless["services"]["api"]["environment"]
+        assert environment["VOXFORGE_EXPOSE"] == "1"
+        # `:?` makes compose refuse to start when the key is unset.
+        assert environment["VOXFORGE_API_KEY"].startswith("${VOXFORGE_API_KEY:?")
+
+    def test_the_main_file_still_publishes_loopback_only(
+        self, compose: dict[str, Any]
+    ) -> None:
+        # The wider publish lives in the override alone; the default stays
+        # closed, which is what the desktop app runs.
+        ports = _services(compose)["api"]["ports"]
+        assert all(port.startswith("127.0.0.1:") for port in ports)

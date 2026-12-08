@@ -8,17 +8,18 @@ the parts that are still empty.
 | Workspace | Manifest | Members |
 |---|---|---|
 | pnpm | `pnpm-workspace.yaml` | `apps/*`, `packages/*` |
-| uv | `pyproject.toml` → `[tool.uv.workspace]` | `services/api`, `services/core` |
+| uv | `pyproject.toml` → `[tool.uv.workspace]` | `services/api`, `services/core`, `services/worker`, `cli` |
 | Cargo | `Cargo.toml` → `[workspace]` | `apps/desktop/src-tauri` |
 
 The Cargo workspace lives at the repository root specifically so there is one
 shared `target/` directory rather than one per crate. That matters: a Tauri
 debug build is a few gigabytes.
 
-`services/engines`, `services/worker`, `cli`, and `packages/plugin-sdk` are not
-yet workspace members — they hold only a README until the milestone that fills
-them. Adding an empty package to a workspace makes the lockfile lie about what
-exists.
+Each engine under `services/engines` is deliberately *not* a workspace member:
+it has its own lockfile and environment, so one engine's pinned dependencies
+cannot constrain another's (ADR-011). `packages/plugin-sdk` holds only a README
+until M11 fills it; adding an empty package to a workspace would make the
+lockfile lie about what exists.
 
 ## Directory map
 
@@ -26,6 +27,7 @@ exists.
 apps/
   desktop/          Tauri v2 shell (Rust): window, starts the compose stack  M0
                     (spawned the backend directly until M5)                  M5
+    src-tauri/resources/compose.yaml  the release copy it bundles           M10
   web/              React 19 + Vite + TypeScript UI                          M0
     src/styles/       token layers: tokens.css (primitive), themes.css        M1
     src/ui/           the 15 primitives, one .tsx + .module.css each          M1
@@ -35,11 +37,17 @@ apps/
     src/routes/dub/   three-column review: segment row, timecode              M6
                       direction, speakers, voice track preview              M7
     src/routes/narrate/ script and chapter tree, cast table, render + player M9
+    src/routes/settings/ Sharing (the PIN) and Agents (a voice per agent)    M10
+    src/routes/projects/ Open and Export project (.voxproj)                  M10
     e2e/              Playwright: axe, keyboard, layout                       M1
                       Narrate with a book open, axe and keyboard             M9
+                      Sharing, Agents, an imported voice, axe and keyboard  M10
 services/
   api/              FastAPI: routers, schemas, middleware                    M0
     Dockerfile        the app image: backend + worker + core + CLI           M5
+    access/           route classes, the API key, the share PIN (ADR-029)    M10
+    openai_compat/    /v1/audio/*: errors, speech, transcripts (ADR-027)     M10
+    mcp/              MCP tools, Streamable HTTP mount (ADR-028)             M10
   core/             config, paths, db, models, engines, audio                M0
     asr/              transcription, partials, dictation, subtitles          M3
     cleanup/          rules pass, endpoint client, address classifier        M3
@@ -62,6 +70,9 @@ services/
     separation/       client for the opt-in separator engine (ADR-020)       M6
     diarization/      client for the diarizer engine (ADR-025)               M8
     runtime.py        engine discovery, shared by backend and worker         M4
+    projects/         .voxproj: format, export, import, migrations (ADR-030) M10
+    archives.py       the guarded zip reader every import goes through       M10
+    agents.py         MCP agents seen, and the voice bound to each           M10
   engines/          one standalone project per engine, each with its own
                     lockfile and virtualenv -- NOT uv workspace members      M2
     piper/            Tier-0 TTS (GPL-3.0, onnxruntime 1.16.3, numpy<2)      M2
@@ -76,19 +87,29 @@ services/
 packages/
   plugin-sdk/       published Python SDK for out-of-tree engines (Apache-2.0) M11
 cli/                the `voxforge` command                                   M2
+                    serve, agents, mcp (a stdio proxy), project             M10
 scripts/            bootstrap, dev, ci-local, check-file-size, check-css,
                     check-no-exporter                                    M0
+  release-compose.py  writes the release copy of compose.yaml               M10
+  bench-m*.py       the benchmarks behind docs/benchmarks.md
   voxforge          the CLI, run inside the api container                    M5
 compose.yaml        the deployed stack; its boundary is a unit test          M5
+                    names the published GHCR images, keeps build:         M10
+compose.headless.yaml  exposed: every interface, key or PIN required        M10
+.github/workflows/
+  ci.yml            every suite, on every platform
+  release.yml       multi-arch images on a v* tag; a dry run on a branch    M10
 docs/
   plans/            one plan per milestone, written before the code
   decisions/        ADRs
 tests/
   unit/             environment invariants; the compose boundary            M5
+                    the release compose copy, and the version everywhere   M10
   integration/      resume-after-kill through real processes                 M4
                     a re-dub killed mid-patch, repaired by the next one     M7
                     a narration killed mid-render; a real .m4b by ffprobe    M9
                     the compose stack, opt-in, Linux + Docker                M5
+                    the stack exposed: no credential, key, PIN             M10
   e2e/              Playwright                                               M1
   fixtures/         small, license-cleared assets
 ```

@@ -37,6 +37,8 @@ export interface VoiceProfile {
   readonly consent_class: ConsentClass;
   readonly consent_reference: string | null;
   readonly settings: Record<string, number>;
+  /** The `.voxproj` it came from (ADR-030); its consent is the exporter's. */
+  readonly imported_from?: string | null;
   readonly created_at: string;
   readonly updated_at: string;
 }

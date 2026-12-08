@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import io
 import posixpath
-import zipfile
 from html.parser import HTMLParser
 from urllib.parse import unquote
 from xml.etree import ElementTree
@@ -29,15 +28,14 @@ from xml.etree import ElementTree
 from defusedxml import ElementTree as SafeElementTree
 from defusedxml.common import DefusedXmlException
 
+from voxforge_core.archives import ArchiveRefused, GuardedArchive, Limits
 from voxforge_core.longform.book import Paragraph, make_book, normalise_text
 from voxforge_core.longform.importers import Imported, ImportRefused
 from voxforge_core.longform.importers.xhtml import blocks_of
 
 __all__ = ["read_epub"]
 
-_MAX_MEMBERS = 10_000
-_MAX_MEMBER_BYTES = 64 * 1024 * 1024
-_MAX_TOTAL_BYTES = 512 * 1024 * 1024
+_LIMITS = Limits(members=10_000, member_bytes=64 * 1024**2, total_bytes=512 * 1024**2)
 #: Font obfuscation, which every reading system undoes and which hides no text.
 _FONT_OBFUSCATION = frozenset(
     {"http://www.idpf.org/2008/embedding", "http://ns.adobe.com/pdf/enc#RC"}
@@ -50,32 +48,21 @@ _COVER_TYPES = {"image/jpeg": ".jpg", "image/png": ".png"}
 
 
 class _Archive:
-    """The zip, read within limits."""
+    """The zip, through the shared guard (``voxforge_core.archives``)."""
 
     def __init__(self, data: bytes, name: str) -> None:
         try:
-            self.zip = zipfile.ZipFile(io.BytesIO(data))
-        except zipfile.BadZipFile:
-            raise ImportRefused(f"{name} is not a valid EPUB (not a zip)") from None
-        infos = self.zip.infolist()
-        if len(infos) > _MAX_MEMBERS:
-            raise ImportRefused(f"{name} has {len(infos)} files inside; too many")
-        if sum(info.file_size for info in infos) > _MAX_TOTAL_BYTES:
-            raise ImportRefused(f"{name} unpacks to over 512 MB; refusing")
-        self.names = {info.filename for info in infos}
+            self.guarded = GuardedArchive(io.BytesIO(data), name, _LIMITS)
+        except ArchiveRefused as error:
+            raise ImportRefused(_as_epub(str(error), name)) from None
+        self.names = self.guarded.names
         self.name = name
 
     def read(self, member: str) -> bytes:
-        if member not in self.names:
-            raise ImportRefused(f"{self.name} is missing {member}")
-        if self.zip.getinfo(member).file_size > _MAX_MEMBER_BYTES:
-            raise ImportRefused(f"{self.name}: {member} is too large")
         try:
-            return self.zip.read(member)
-        except (zipfile.BadZipFile, OSError, ValueError) as error:
-            raise ImportRefused(
-                f"{self.name}: cannot read {member} ({error})"
-            ) from None
+            return self.guarded.read(member)
+        except ArchiveRefused as error:
+            raise ImportRefused(str(error)) from None
 
     def xml(self, member: str) -> ElementTree.Element:
         try:
@@ -85,6 +72,13 @@ class _Archive:
             raise ImportRefused(
                 f"{self.name}: {member} is malformed ({error})"
             ) from None
+
+
+def _as_epub(message: str, name: str) -> str:
+    """The guard's words, with "not a valid zip" said as an EPUB reader would."""
+    if "not a valid zip" in message:
+        return f"{name} is not a valid EPUB (not a zip)"
+    return message
 
 
 def _refuse_drm(archive: _Archive) -> None:
