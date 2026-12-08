@@ -50,12 +50,18 @@ jobs:
         os: [ubuntu-latest, macos-15-intel, macos-15, windows-latest]
         python: ["3.11", "3.12"]
     runs-on: ${{ matrix.os }}
+    # For every uv command in the job, not only the sync: `uv run` otherwise
+    # follows .python-version, and the 3.12 jobs quietly tested 3.11. Managed
+    # only, so a runner's system Python is never picked (ADR-003).
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+      UV_PYTHON_PREFERENCE: only-managed
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
-      - run: uv sync --python ${{ matrix.python }}
+      - run: uv sync
       - run: uv run ruff format --check .
       - run: uv run ruff check .
       - run: uv run mypy services/api/src services/core/src services/worker/src cli/src services/engines/gateway/src

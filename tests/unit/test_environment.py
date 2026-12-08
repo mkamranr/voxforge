@@ -8,6 +8,7 @@ downstream errors.
 
 from __future__ import annotations
 
+import os
 import platform
 import sys
 from pathlib import Path
@@ -47,11 +48,17 @@ def test_base_interpreter_is_uv_managed_not_the_system_one() -> None:
         )
 
 
-def test_interpreter_is_python_312() -> None:
-    """ADR-003 pins 3.12; CI additionally proves the 3.11 floor still works."""
-    pinned = (REPO_ROOT / ".python-version").read_text().strip()
-    assert platform.python_version().startswith(f"{pinned}."), (
-        f".python-version pins {pinned}, interpreter is {platform.python_version()}"
+def test_interpreter_is_the_one_asked_for() -> None:
+    """The pinned version, or the one a CI matrix job asks for with UV_PYTHON.
+
+    Without the second case the matrix could claim a version it never ran:
+    the 3.12 jobs once synced 3.12 and then tested 3.11 from .python-version.
+    """
+    wanted = os.environ.get("UV_PYTHON") or (
+        (REPO_ROOT / ".python-version").read_text().strip()
+    )
+    assert platform.python_version().startswith(f"{wanted}."), (
+        f"asked for {wanted}, interpreter is {platform.python_version()}"
     )
 
 
