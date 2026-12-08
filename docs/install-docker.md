@@ -49,8 +49,8 @@ Each release publishes its images to GitHub's container registry as
 attaches a `compose.yaml` that uses them and builds nothing. The packaged
 desktop app carries the same file and starts it on its own.
 
-> No release has been published yet. Until one is, run from a checkout as
-> above.
+Download `compose.yaml` from the
+[latest release](https://github.com/mkamranr/voxforge/releases/latest), then:
 
 ```sh
 docker compose -f compose.yaml up -d      # pulls the release's images on first start

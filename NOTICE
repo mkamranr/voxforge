@@ -128,9 +128,8 @@ Container images (M5, ADR-018)
 
 The images built by services/api/Dockerfile and services/engines/Dockerfile
 are built locally from a checkout, and from M10 a tagged release publishes
-them to ghcr.io/mkamranr (.github/workflows/release.yml). No release has been
-published yet. Each published image carries an SBOM listing every package in
-it. The images contain:
+them to ghcr.io/mkamranr (.github/workflows/release.yml), first as 0.1.0.
+Each published image carries an SBOM listing every package in it. The images contain:
 
 python:3.11-slim-bookworm (pinned by digest)
   CPython (PSF License) on Debian bookworm. The Debian packages in the base

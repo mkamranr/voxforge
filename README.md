@@ -98,7 +98,17 @@ Every figure names the machine it came from. Methods and raw results are in
 
 ### Run it
 
-Start the backend and its engines, then the desktop app:
+**From a release**, with no checkout: download `compose.yaml` from the
+[latest release](https://github.com/mkamranr/voxforge/releases/latest) and
+start it. The images, for `linux/amd64` and `linux/arm64`, are pulled on
+first start and are signed ([verify them](docs/install-docker.md#without-a-checkout)).
+
+```sh
+docker compose -f compose.yaml up -d
+curl http://127.0.0.1:8756/healthz
+```
+
+**From a checkout**, building everything from source, with the desktop app:
 
 ```sh
 docker compose up -d
@@ -219,7 +229,6 @@ VOXFORGE_API_KEY=$(openssl rand -hex 32) \
 - **Scanned PDFs and DRM-protected EPUBs are refused.** There is no OCR.
 - **The watermark is not forensic-grade.** It indicates likely VoxForge
   output with a confidence score; its absence proves nothing.
-- **No published images yet.** Run from a checkout until the first release.
 
 ## Development
 
