@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import os
 import sys
+from pathlib import Path
 
-__all__ = ["pid_exists"]
+__all__ = ["pid_exists", "worker_alive"]
 
 
 def pid_exists(pid: int) -> bool:
@@ -57,7 +58,8 @@ def _windows_pid_exists(pid: int) -> bool:  # pragma: no cover - Windows only
     handle = kernel32.OpenProcess(process_query_limited_information, False, pid)
     if not handle:
         # Denied means it exists and belongs to someone else.
-        return ctypes.get_last_error() == access_denied  # type: ignore[attr-defined,unused-ignore]
+        error: int = ctypes.get_last_error()  # type: ignore[attr-defined,unused-ignore]
+        return error == access_denied
     try:
         code = wintypes.DWORD()
         if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
@@ -65,3 +67,33 @@ def _windows_pid_exists(pid: int) -> bool:  # pragma: no cover - Windows only
         return code.value == still_active
     finally:
         kernel32.CloseHandle(handle)
+
+
+def worker_alive(pid: int, proc: Path = Path("/proc")) -> bool:
+    """Whether ``pid`` is a running VoxForge job worker.
+
+    A bare pid check is not enough where pids restart: a container brought
+    back up numbers from 1 again, and on Linux a *thread* id answers signal 0
+    too, so the old worker's pid named one of the new backend's threads and
+    its job was never requeued. Where ``/proc`` exists the pid must be a
+    process (its thread group leader) running ``voxforge-worker``; elsewhere
+    this is ``pid_exists``.
+    """
+    if not pid_exists(pid):
+        return False
+    entry = proc / str(pid)
+    if not proc.is_dir():
+        return True
+    try:
+        status = (entry / "status").read_text(encoding="utf-8", errors="replace")
+        cmdline = (entry / "cmdline").read_bytes()
+    except OSError:
+        # Gone between the two checks, or not ours to read.
+        return entry.exists()
+    leader = next(
+        (line.split()[1] for line in status.splitlines() if line.startswith("Tgid:")),
+        None,
+    )
+    if leader != str(pid):
+        return False
+    return b"voxforge-worker" in cmdline or b"voxforge_worker" in cmdline
