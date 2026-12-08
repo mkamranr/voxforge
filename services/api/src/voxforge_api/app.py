@@ -36,6 +36,7 @@ from voxforge_api.routers import (
     models,
     observability,
     openai_audio,
+    projects,
     sharing,
     synthesis,
     transcription,
@@ -277,6 +278,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(sharing.router)
     app.include_router(openai_audio.router)
     app.include_router(agents.router)
+    app.include_router(projects.router)
     # Streamable HTTP at /mcp, gated like an administration route (ADR-028).
     app.state.mcp = build_server(lambda: app.state.resources)
     install_mcp(app, app.state.mcp, settings)

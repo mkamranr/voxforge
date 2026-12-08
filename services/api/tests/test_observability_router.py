@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 
 from voxforge_api.app import create_app
 from voxforge_core import Settings, get_settings
+from voxforge_core.telemetry.spans import reset_spans
 
 
 @pytest.fixture
@@ -26,6 +27,10 @@ def observed(tmp_path: Path) -> Iterator[TestClient]:
         observability=True,
     )
     get_settings.cache_clear()
+    # The span buffer is the process's, and so is the tracer provider once any
+    # test has configured it: spans from earlier tests (the MCP SDK records
+    # its own) would otherwise be read here.
+    reset_spans()
     with TestClient(create_app(settings=settings)) as client:
         yield client
     get_settings.cache_clear()

@@ -35,6 +35,7 @@ def _to_read(profile: VoiceProfile) -> VoiceProfileRead:
         consent_class=profile.consent_class,
         consent_reference=profile.consent_reference,
         settings=json.loads(profile.settings_json or "{}"),
+        imported_from=profile.imported_from,
         created_at=profile.created_at,
         updated_at=profile.updated_at,
     )

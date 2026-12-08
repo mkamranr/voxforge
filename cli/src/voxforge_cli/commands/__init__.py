@@ -16,6 +16,8 @@ from voxforge_cli.commands.dub import cmd_dub
 from voxforge_cli.commands.dubs import cmd_dubs
 from voxforge_cli.commands.jobs import cmd_jobs
 from voxforge_cli.commands.library import cmd_models, cmd_voices
+from voxforge_cli.commands.projects import add_parsers as add_project_parsers
+from voxforge_cli.commands.projects import cmd_project
 from voxforge_cli.commands.serve import add_parsers as add_serve_parsers
 from voxforge_cli.commands.serve import cmd_serve
 from voxforge_cli.commands.speech import cmd_say
@@ -24,6 +26,7 @@ __all__ = [
     "Context",
     "add_agent_parsers",
     "add_book_parsers",
+    "add_project_parsers",
     "add_serve_parsers",
     "cmd_agents",
     "cmd_batch",
@@ -35,6 +38,7 @@ __all__ = [
     "cmd_mcp",
     "cmd_models",
     "cmd_narrate",
+    "cmd_project",
     "cmd_say",
     "cmd_serve",
     "cmd_transcribe",

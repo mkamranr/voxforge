@@ -100,6 +100,11 @@ class VoiceProfile(Base):
     #: Engine-specific delivery settings, e.g. length scale and noise.
     settings_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
 
+    #: Set when the profile arrived in a ``.voxproj`` (ADR-030): the file's
+    #: name and the exporting project's id. The consent record above is then
+    #: the exporter's assertion, kept as recorded, not this user's.
+    imported_from: Mapped[str | None] = mapped_column(Text, nullable=True)
+
     created_at: Mapped[datetime] = mapped_column(
         UtcDateTime(timezone=True), nullable=False, default=_utcnow
     )

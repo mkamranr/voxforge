@@ -22,16 +22,26 @@ record has to move with them.
 ### Layout
 
 ```
-manifest.json          format_version, kind, app_version, created_at,
-                       project id, voices, and a sha256 for every file below
+manifest.json          format_version, kind, app_version, project id, title,
+                       lean, the voices with their consent records, and a
+                       sha256 for every other entry. Written last.
 project.json           the dub's segments, speakers and settings, or the
                        book's metadata and cast
 script.txt             books: the script (ADR-026), as written
-voices/<id>.json       each profile used: engine, voice, consent record
-voices/<id>/reference.wav   for cloned voices, the reference recording
 media/<sha256>.<ext>   source media: the dub's video, the book's cover
-audio/<address>.wav    rendered pieces, by content address
+audio/<dir>/<address>.wav   rendered pieces, by content address, in the
+                       folder the renderer looks in: speech/ and fit/ for a
+                       dub, speech/ and rate/ for a book
 ```
+
+*Amended in implementation:* voices are in the manifest rather than in
+`voices/<id>.json`, because they are needed before anything else is read;
+cloned voices' reference recordings join them when cloning exists. The
+manifest has no `created_at`: a timestamp would make two exports of the same
+project differ. Takes, the dub's voice track and the finished render are not
+carried; the import marks the export stale and they are rebuilt from the
+pieces without speaking anything again. Paths on the exporting machine are
+never written.
 
 ### Diffable
 
@@ -69,7 +79,8 @@ anything rendered with an imported voice names the import.
 ### Archive guards
 
 Imports go through one shared guard, extracted from M9's EPUB importer into
-`voxforge_core.archives`: no absolute paths, no `..`, no symlinks or devices,
+`voxforge_core.archives`: no absolute paths, no `..`, no colons (a drive
+letter, or an NTFS stream), no symlinks or devices, no duplicate names,
 a member count limit, per-member and total size limits (larger for `.voxproj`,
 which can carry a video), and a sha256 check of every member against the
 manifest before anything is written. The guard is property-tested with

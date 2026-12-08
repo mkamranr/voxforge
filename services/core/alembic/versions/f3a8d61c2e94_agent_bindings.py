@@ -1,7 +1,7 @@
-"""agent bindings
+"""agent bindings and imported voices
 
-M10's schema (ADR-028): an MCP client name, the voice bound to it, and when
-it was last seen.
+M10's schema. ADR-028: an MCP client name, the voice bound to it, and when it
+was last seen. ADR-030: where a voice profile was imported from.
 
 Revision ID: f3a8d61c2e94
 Revises: e5b2c9d04a17
@@ -49,6 +49,11 @@ def upgrade() -> None:
         sa.UniqueConstraint("client_name", name=op.f("uq_agent_binding_client_name")),
     )
 
+    with op.batch_alter_table("voice_profile", schema=None) as batch_op:
+        batch_op.add_column(sa.Column("imported_from", sa.Text(), nullable=True))
+
 
 def downgrade() -> None:
+    with op.batch_alter_table("voice_profile", schema=None) as batch_op:
+        batch_op.drop_column("imported_from")
     op.drop_table("agent_binding")
